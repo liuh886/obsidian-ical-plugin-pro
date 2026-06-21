@@ -348,3 +348,64 @@ button.mod-cta.ical-sync-fail {
     color: var(--text-warning);
     font-weight: 500;
 }
+
+/* --- Destination Cards --- */
+.ical-pro-destination-card {
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.ical-pro-card-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--background-primary);
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.ical-pro-card-header svg {
+    width: 16px;
+    height: 16px;
+    color: var(--text-accent);
+}
+
+.ical-pro-card-header h4 {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+    font-size: 1em;
+}
+
+.ical-pro-badge-on {
+    font-size: 0.75em;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--background-modifier-success);
+    color: var(--text-success);
+    font-weight: 500;
+}
+
+.ical-pro-badge-off {
+    font-size: 0.75em;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--background-modifier-error);
+    color: var(--text-error);
+    font-weight: 500;
+}
+
+.ical-pro-card-body.is-hidden {
+    display: none;
+}
+
+/* --- Validated timestamp --- */
+.ical-pro-validated-time {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.85em;
+    color: var(--text-success);
+}

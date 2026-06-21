@@ -13,11 +13,14 @@ export function renderSetupChecklist(ctx: SectionContext, containerEl: HTMLEleme
 	const hasSource = s.sourceRules.length > 0 && s.sourceRules.some(r => r.path !== "/" || r.category);
 	const readiness = plugin.getSyncReadiness();
 
+	const hasUrl = (s.isSaveToGistEnabled && !!s.githubUsername && !!s.githubGistId) || s.isSaveToFileEnabled;
+
 	const steps: { label: string; done: boolean }[] = [
 		{ label: "Choose destination", done: hasDestination },
 		{ label: "Add source path", done: hasSource },
 		{ label: "Validate connection", done: readiness.ready },
 		{ label: "Sync now", done: plugin.syncHistory.length > 0 },
+		{ label: "Copy subscription URL", done: hasUrl },
 	];
 
 	const allDone = steps.every(s => s.done);

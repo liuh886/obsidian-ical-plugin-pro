@@ -1757,11 +1757,13 @@ function renderSetupChecklist(ctx, containerEl) {
   const hasDestination = s.isSaveToFileEnabled || s.isSaveToGistEnabled && !!s.githubUsername && !!s.githubGistId && !!s.githubPersonalAccessToken;
   const hasSource = s.sourceRules.length > 0 && s.sourceRules.some((r) => r.path !== "/" || r.category);
   const readiness = plugin.getSyncReadiness();
+  const hasUrl = s.isSaveToGistEnabled && !!s.githubUsername && !!s.githubGistId || s.isSaveToFileEnabled;
   const steps = [
     { label: "Choose destination", done: hasDestination },
     { label: "Add source path", done: hasSource },
     { label: "Validate connection", done: readiness.ready },
-    { label: "Sync now", done: plugin.syncHistory.length > 0 }
+    { label: "Sync now", done: plugin.syncHistory.length > 0 },
+    { label: "Copy subscription URL", done: hasUrl }
   ];
   const allDone = steps.every((s2) => s2.done);
   if (allDone) return;
@@ -1998,28 +2000,28 @@ function renderDestinationSettings(ctx, containerEl) {
   const { plugin, scheduleUpdate, runAsync, addSection } = ctx;
   const sectionEl = addSection(containerEl, "destination", "cloud", "Sync and cloud connectivity");
   const body = sectionEl.createDiv({ cls: "ical-pro-section-body" });
-  new import_obsidian4.Setting(body).setName("Calendar filename").setDesc("Used for both local storage and hosted gist sync, for example calendar.ics.").addText(
-    (text) => text.setPlaceholder("Calendar.ics").setValue(plugin.settings.filename).onChange((value) => {
-      scheduleUpdate("filename", async () => {
-        await plugin.updateSettings({ filename: value || "obsidian.ics" });
-        updateUrlDisplay(ctx, containerEl);
-      });
-    })
-  );
-  new import_obsidian4.Setting(body).setName("Save to local file").setDesc("Export the .ics file to your vault for local sync workflows.").addToggle(
+  const localCard = body.createDiv({ cls: "ical-pro-destination-card" });
+  const localHeader = localCard.createDiv({ cls: "ical-pro-card-header" });
+  (0, import_obsidian6.setIcon)(localHeader, "folder");
+  localHeader.createEl("h4", { text: "Local File" });
+  localHeader.createSpan({
+    text: plugin.settings.isSaveToFileEnabled ? "Enabled" : "Disabled",
+    cls: plugin.settings.isSaveToFileEnabled ? "ical-pro-badge-on" : "ical-pro-badge-off"
+  });
+  const localBody = localCard.createDiv({ cls: `ical-pro-card-body${plugin.settings.isSaveToFileEnabled ? "" : " is-hidden"}` });
+  new import_obsidian4.Setting(localBody).setName("Enable local file export").setDesc("Export the .ics file to your vault for local sync workflows.").addToggle(
     (toggle) => toggle.setValue(plugin.settings.isSaveToFileEnabled).onChange((value) => {
       runAsync(async () => {
         await plugin.updateSettings({ isSaveToFileEnabled: value });
-        localFileDiv.classList.toggle("is-hidden", !value);
+        localBody.classList.toggle("is-hidden", !value);
+        localHeader.querySelector(".ical-pro-badge-on, .ical-pro-badge-off").textContent = value ? "Enabled" : "Disabled";
+        localHeader.querySelector(".ical-pro-badge-on, .ical-pro-badge-off").className = value ? "ical-pro-badge-on" : "ical-pro-badge-off";
         updateUrlDisplay(ctx, containerEl);
         refreshSetupChecklist(ctx, containerEl);
       });
     })
   );
-  const localFileDiv = body.createDiv({
-    cls: `ical-pro-conditional${plugin.settings.isSaveToFileEnabled ? "" : " is-hidden"}`
-  });
-  new import_obsidian4.Setting(localFileDiv).setName("Vault storage path").setDesc("Specify the folder for the local .ics file relative to vault root.").addText((text) => {
+  new import_obsidian4.Setting(localBody).setName("Vault storage path").setDesc("Specify the folder for the local .ics file relative to vault root.").addText((text) => {
     new FolderSuggest(plugin.app, text.inputEl);
     text.setValue(plugin.settings.savePath).onChange((value) => {
       scheduleUpdate("savePath", async () => {
@@ -2028,20 +2030,36 @@ function renderDestinationSettings(ctx, containerEl) {
       });
     });
   });
-  new import_obsidian4.Setting(body).setName("Sync to hosted gist").setDesc("Publish your calendar to a private gist for subscriptions across devices.").addToggle(
+  const gistCard = body.createDiv({ cls: "ical-pro-destination-card" });
+  const gistHeader = gistCard.createDiv({ cls: "ical-pro-card-header" });
+  (0, import_obsidian6.setIcon)(gistHeader, "cloud");
+  gistHeader.createEl("h4", { text: "Hosted Gist" });
+  gistHeader.createSpan({
+    text: plugin.settings.isSaveToGistEnabled ? "Enabled" : "Disabled",
+    cls: plugin.settings.isSaveToGistEnabled ? "ical-pro-badge-on" : "ical-pro-badge-off"
+  });
+  const gistBody = gistCard.createDiv({ cls: `ical-pro-card-body${plugin.settings.isSaveToGistEnabled ? "" : " is-hidden"}` });
+  new import_obsidian4.Setting(gistBody).setName("Enable gist sync").setDesc("Publish your calendar to a private gist for subscriptions across devices.").addToggle(
     (toggle) => toggle.setValue(plugin.settings.isSaveToGistEnabled).onChange((value) => {
       runAsync(async () => {
         await plugin.updateSettings({ isSaveToGistEnabled: value });
-        gistDiv.classList.toggle("is-hidden", !value);
+        gistBody.classList.toggle("is-hidden", !value);
+        gistHeader.querySelector(".ical-pro-badge-on, .ical-pro-badge-off").textContent = value ? "Enabled" : "Disabled";
+        gistHeader.querySelector(".ical-pro-badge-on, .ical-pro-badge-off").className = value ? "ical-pro-badge-on" : "ical-pro-badge-off";
         updateUrlDisplay(ctx, containerEl);
         refreshSetupChecklist(ctx, containerEl);
       });
     })
   );
-  const gistDiv = body.createDiv({
-    cls: `ical-pro-conditional${plugin.settings.isSaveToGistEnabled ? "" : " is-hidden"}`
-  });
-  new import_obsidian4.Setting(gistDiv).setName("GitHub username").setDesc("Used to build the raw subscription link for your hosted gist.").addText(
+  new import_obsidian4.Setting(gistBody).setName("Calendar filename").setDesc("Used for both local storage and hosted gist sync, for example calendar.ics.").addText(
+    (text) => text.setPlaceholder("Calendar.ics").setValue(plugin.settings.filename).onChange((value) => {
+      scheduleUpdate("filename", async () => {
+        await plugin.updateSettings({ filename: value || "obsidian.ics" });
+        updateUrlDisplay(ctx, containerEl);
+      });
+    })
+  );
+  new import_obsidian4.Setting(gistBody).setName("GitHub username").setDesc("Used to build the raw subscription link for your hosted gist.").addText(
     (text) => text.setValue(plugin.settings.githubUsername).onChange((value) => {
       scheduleUpdate("githubUsername", async () => {
         await plugin.updateSettings({ githubUsername: value });
@@ -2049,7 +2067,7 @@ function renderDestinationSettings(ctx, containerEl) {
       });
     })
   );
-  new import_obsidian4.Setting(gistDiv).setName("Gist ID").setDesc(createDescriptionWithLink(
+  new import_obsidian4.Setting(gistBody).setName("Gist ID").setDesc(createDescriptionWithLink(
     "Enter the identifier from the gist link used as the sync target. ",
     "Open Gist",
     "https://gist.github.com/"
@@ -2061,7 +2079,7 @@ function renderDestinationSettings(ctx, containerEl) {
       });
     })
   );
-  new import_obsidian4.Setting(gistDiv).setName("Personal access token").setDesc(createDescriptionWithLink(
+  new import_obsidian4.Setting(gistBody).setName("Personal access token").setDesc(createDescriptionWithLink(
     "Stored locally by Obsidian plugin data. Only the gist scope is required \u2014 create a fine-grained PAT scoped to Gist only. ",
     "Create token",
     "https://docs.github.com/en/github/authenticating-to-github/keeping-your-account-and-data-secure/creating-a-personal-access-token"
@@ -2073,7 +2091,7 @@ function renderDestinationSettings(ctx, containerEl) {
       );
     }).inputEl.setAttribute("type", "password")
   );
-  new import_obsidian4.Setting(gistDiv).setName("Validate gist access").setDesc("Check whether the configured token and identifier are reachable.").addButton(
+  const validateSetting = new import_obsidian4.Setting(gistBody).setName("Validate gist access").setDesc("Check whether the configured token and identifier are reachable.").addButton(
     (button) => button.setButtonText("Validate").onClick(() => {
       runAsync(async () => {
         button.setDisabled(true);
@@ -2082,6 +2100,13 @@ function renderDestinationSettings(ctx, containerEl) {
         new import_obsidian6.Notice(result.message);
         button.setDisabled(false);
         button.setButtonText("Validate");
+        const descEl = validateSetting.descEl;
+        const ts = (/* @__PURE__ */ new Date()).toLocaleString();
+        let tsEl = descEl.querySelector(".ical-pro-validated-time");
+        if (!tsEl) {
+          tsEl = descEl.createSpan({ cls: "ical-pro-validated-time" });
+        }
+        tsEl.textContent = ` Last validated: ${ts}`;
       });
     })
   );

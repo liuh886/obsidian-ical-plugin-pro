@@ -1,4 +1,4 @@
-import { Notice, normalizePath } from "obsidian";
+import { Notice, normalizePath, setIcon } from "obsidian";
 import type { SectionContext } from "./SectionContext";
 import { Setting, createDescriptionWithLink } from "./SectionContext";
 import { FolderSuggest } from "../FolderSuggest";
@@ -10,37 +10,35 @@ export function renderDestinationSettings(ctx: SectionContext, containerEl: HTML
 
 	const body = sectionEl.createDiv({ cls: "ical-pro-section-body" });
 
-	new Setting(body)
-		.setName("Calendar filename")
-		.setDesc("Used for both local storage and hosted gist sync, for example calendar.ics.")
-		.addText((text) =>
-			text.setPlaceholder("Calendar.ics").setValue(plugin.settings.filename).onChange((value) => {
-				scheduleUpdate("filename", async () => {
-					await plugin.updateSettings({ filename: value || "obsidian.ics" });
-					updateUrlDisplay(ctx, containerEl);
-				});
-			}),
-		);
+	// ── Local File card ──────────────────────────────────────────────────
+	const localCard = body.createDiv({ cls: "ical-pro-destination-card" });
+	const localHeader = localCard.createDiv({ cls: "ical-pro-card-header" });
+	setIcon(localHeader, "folder");
+	localHeader.createEl("h4", { text: "Local File" });
+	localHeader.createSpan({
+		text: plugin.settings.isSaveToFileEnabled ? "Enabled" : "Disabled",
+		cls: plugin.settings.isSaveToFileEnabled ? "ical-pro-badge-on" : "ical-pro-badge-off",
+	});
 
-	new Setting(body)
-		.setName("Save to local file")
+	const localBody = localCard.createDiv({ cls: `ical-pro-card-body${plugin.settings.isSaveToFileEnabled ? "" : " is-hidden"}` });
+
+	new Setting(localBody)
+		.setName("Enable local file export")
 		.setDesc("Export the .ics file to your vault for local sync workflows.")
 		.addToggle((toggle) =>
 			toggle.setValue(plugin.settings.isSaveToFileEnabled).onChange((value) => {
 				runAsync(async () => {
 					await plugin.updateSettings({ isSaveToFileEnabled: value });
-					localFileDiv.classList.toggle("is-hidden", !value);
+					localBody.classList.toggle("is-hidden", !value);
+					localHeader.querySelector(".ical-pro-badge-on, .ical-pro-badge-off")!.textContent = value ? "Enabled" : "Disabled";
+					localHeader.querySelector(".ical-pro-badge-on, .ical-pro-badge-off")!.className = value ? "ical-pro-badge-on" : "ical-pro-badge-off";
 					updateUrlDisplay(ctx, containerEl);
 					refreshSetupChecklist(ctx, containerEl);
 				});
 			}),
 		);
 
-	const localFileDiv = body.createDiv({
-		cls: `ical-pro-conditional${plugin.settings.isSaveToFileEnabled ? "" : " is-hidden"}`,
-	});
-
-	new Setting(localFileDiv)
+	new Setting(localBody)
 		.setName("Vault storage path")
 		.setDesc("Specify the folder for the local .ics file relative to vault root.")
 		.addText((text) => {
@@ -53,25 +51,47 @@ export function renderDestinationSettings(ctx: SectionContext, containerEl: HTML
 			});
 		});
 
-	new Setting(body)
-		.setName("Sync to hosted gist")
+	// ── Hosted Gist card ─────────────────────────────────────────────────
+	const gistCard = body.createDiv({ cls: "ical-pro-destination-card" });
+	const gistHeader = gistCard.createDiv({ cls: "ical-pro-card-header" });
+	setIcon(gistHeader, "cloud");
+	gistHeader.createEl("h4", { text: "Hosted Gist" });
+	gistHeader.createSpan({
+		text: plugin.settings.isSaveToGistEnabled ? "Enabled" : "Disabled",
+		cls: plugin.settings.isSaveToGistEnabled ? "ical-pro-badge-on" : "ical-pro-badge-off",
+	});
+
+	const gistBody = gistCard.createDiv({ cls: `ical-pro-card-body${plugin.settings.isSaveToGistEnabled ? "" : " is-hidden"}` });
+
+	new Setting(gistBody)
+		.setName("Enable gist sync")
 		.setDesc("Publish your calendar to a private gist for subscriptions across devices.")
 		.addToggle((toggle) =>
 			toggle.setValue(plugin.settings.isSaveToGistEnabled).onChange((value) => {
 				runAsync(async () => {
 					await plugin.updateSettings({ isSaveToGistEnabled: value });
-					gistDiv.classList.toggle("is-hidden", !value);
+					gistBody.classList.toggle("is-hidden", !value);
+					gistHeader.querySelector(".ical-pro-badge-on, .ical-pro-badge-off")!.textContent = value ? "Enabled" : "Disabled";
+					gistHeader.querySelector(".ical-pro-badge-on, .ical-pro-badge-off")!.className = value ? "ical-pro-badge-on" : "ical-pro-badge-off";
 					updateUrlDisplay(ctx, containerEl);
 					refreshSetupChecklist(ctx, containerEl);
 				});
 			}),
 		);
 
-	const gistDiv = body.createDiv({
-		cls: `ical-pro-conditional${plugin.settings.isSaveToGistEnabled ? "" : " is-hidden"}`,
-	});
+	new Setting(gistBody)
+		.setName("Calendar filename")
+		.setDesc("Used for both local storage and hosted gist sync, for example calendar.ics.")
+		.addText((text) =>
+			text.setPlaceholder("Calendar.ics").setValue(plugin.settings.filename).onChange((value) => {
+				scheduleUpdate("filename", async () => {
+					await plugin.updateSettings({ filename: value || "obsidian.ics" });
+					updateUrlDisplay(ctx, containerEl);
+				});
+			}),
+		);
 
-	new Setting(gistDiv)
+	new Setting(gistBody)
 		.setName("GitHub username")
 		.setDesc("Used to build the raw subscription link for your hosted gist.")
 		.addText((text) =>
@@ -83,7 +103,7 @@ export function renderDestinationSettings(ctx: SectionContext, containerEl: HTML
 			}),
 		);
 
-	new Setting(gistDiv)
+	new Setting(gistBody)
 		.setName("Gist ID")
 		.setDesc(createDescriptionWithLink(
 			"Enter the identifier from the gist link used as the sync target. ",
@@ -99,7 +119,7 @@ export function renderDestinationSettings(ctx: SectionContext, containerEl: HTML
 			}),
 		);
 
-	new Setting(gistDiv)
+	new Setting(gistBody)
 		.setName("Personal access token")
 		.setDesc(createDescriptionWithLink(
 			"Stored locally by Obsidian plugin data. Only the gist scope is required — create a fine-grained PAT scoped to Gist only. ",
@@ -114,7 +134,7 @@ export function renderDestinationSettings(ctx: SectionContext, containerEl: HTML
 			}).inputEl.setAttribute("type", "password"),
 		);
 
-	new Setting(gistDiv)
+	const validateSetting = new Setting(gistBody)
 		.setName("Validate gist access")
 		.setDesc("Check whether the configured token and identifier are reachable.")
 		.addButton((button) =>
@@ -126,6 +146,14 @@ export function renderDestinationSettings(ctx: SectionContext, containerEl: HTML
 					new Notice(result.message);
 					button.setDisabled(false);
 					button.setButtonText("Validate");
+					// Update last-validated timestamp
+					const descEl = validateSetting.descEl;
+					const ts = new Date().toLocaleString();
+					let tsEl = descEl.querySelector(".ical-pro-validated-time") as HTMLElement | null;
+					if (!tsEl) {
+						tsEl = descEl.createSpan({ cls: "ical-pro-validated-time" });
+					}
+					tsEl.textContent = ` Last validated: ${ts}`;
 				});
 			}),
 		);
