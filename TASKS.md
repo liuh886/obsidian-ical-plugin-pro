@@ -1,0 +1,165 @@
+# Product Roadmap
+
+This file tracks forward-looking work only. Historical re-architecture tasks have been completed and removed so the roadmap stays useful.
+
+## P0: Trust And Operability
+- [x] Add a sync preview that shows total exported tasks, `VEVENT` count, `VTODO` count, and filtered tasks before writing.
+- [x] Add a post-sync result report in the settings UI with destination-by-destination status.
+- [x] Add an explicit diagnostics bundle for issue reporting, including active settings, readiness checks, and recent sync outcomes.
+- [x] Unify export filtering into a single application-layer policy so global filter, tag rules, and category rules are not split between parsing and indexing.
+- [x] Remove `rootPath` as a normal runtime decision source and treat `sourceRules` as the only active scope model after migration.
+- [x] Slim the plugin façade further by moving connection validation and sync scheduling strategy into application services.
+
+## P1: Daily Notes And Planning Depth
+- [x] Expand Day Planner support: Core logic now inherits date from headings and daily note filenames.
+- [x] Add better explanations for why a task was filtered out or downgraded to `VTODO` (visible in Sync Preview).
+- [x] Support distinguishing work/personal tasks: Achieved via `Categories` filtering and `Local Path` settings per destination. No additional "Multi-Calendar" engine required.
+
+## P2: Advanced Task Fidelity
+- [x] Deepen alarm support (VALARM): Parsed from `⏰` and emitted in `.ics` for both Events and To-Dos.
+- [x] Extend task metadata mapping: Map `⏫`, `🔼`, `🔽` to RFC `PRIORITY` (1, 5, 9).
+- [x] Support Recurrence Rules (RRULE): Convert `🔁 every...` into native iCal recurrence.
+- [ ] Map completion progress (PERCENT-COMPLETE) for tasks where calendar clients support it (e.g., Apple Reminders).
+
+## P3: Open Source Excellence
+- [ ] Keep README, README_zh, DESIGN, and smoke tests synchronized whenever product behavior changes.
+- [ ] Add fixture-based parser examples as contributor-facing documentation.
+- [x] Publish a lightweight release checklist for maintainers built around `npm run validate`.
+
+---
+
+## Phase 1: Quality Baseline Fixes (no UI changes)
+
+Goal: eliminate confirmed bugs before touching any UI. No new dependencies, no setting renames, no layout changes.
+
+### 1.1 Fix PRODID version drift
+- [x] Replace the hardcoded `v2.1.0` in `ICalBuilder.ts:8` with a version constant read from `package.json` (build-time injection or a single `VERSION` constant), so PRODID stays in sync on every release.
+- [x] Add a smoke test asserting PRODID contains the current package version.
+
+### 1.2 Fix `+ [ ]` bullet not recognized
+- [x] In `TaskFinder.ts:28`, change the `isTaskLine` regex from `(\*|-)` to `(\*|\+|-)` so `+ [ ]` task items are detected.
+- [x] Add a smoke test: a line `+ [ ] task via plus` must be parsed as a task.
+
+### 1.3 Fix unknown recurrence weekday defaulting to Monday
+- [x] In `TaskFactory.ts:230-248`, change `weekdayToByDay()` default case from `return "MO"` to `return null`.
+- [x] In the caller, skip RRULE generation when the weekday is null (treat the recurrence line as unparseable rather than silently wrong).
+- [x] Add two smoke tests: valid weekday (e.g. "Wednesday" → `WE`) and invalid weekday (e.g. "Funday" → no RRULE emitted).
+
+### 1.4 Fix DTEND anchor in CreateMultipleEvents mode
+- [x] In `IcalService.ts:114-117`, the DTEND duration computation uses `task.getRawDate("Due") ?? task.getRawDate("Start")` regardless of which date is being rendered. Thread the `dateName` parameter through to `renderEvent` and use `task.getRawDate(dateName)` as the DTEND anchor instead.
+- [x] Add a smoke test: a timed task with Start="09:00", Due="14:00", duration=60min, rendered in CreateMultipleEvents mode → the Start VEVENT must have DTEND 10:00, not 15:00.
+
+### 1.5 Verification
+- [x] Run `npm run validate` — must pass with no regressions.
+- [x] All new tests cover the four fixes above.
+
+**Acceptance criteria:** `npm run validate` passes. Four bugs fixed with tests. No UI changes, no new deps, no setting renames.
+
+---
+
+## Phase 2: SettingsTab Split & UI Stability
+
+Goal: break the 872-line `SettingsTab.ts` into focused modules and fix the collapse/clipboard/button-state issues.
+
+### 2.1 Split SettingsTab.ts into section modules
+- [x] Extract `StatusCard` → `src/UI/Settings/StatusCard.ts`
+- [x] Extract `DestinationSection` → `src/UI/Settings/DestinationSection.ts`
+- [x] Extract `SourceRulesSection` → `src/UI/Settings/SourceRulesSection.ts`
+- [x] Extract `FilteringSection` → `src/UI/Settings/FilteringSection.ts`
+- [x] Extract `SchedulingSection` → `src/UI/Settings/SchedulingSection.ts`
+- [x] Extract `AdvancedSection` → `src/UI/Settings/AdvancedSection.ts`
+- [x] `SettingsTab.ts` becomes a thin orchestrator that calls each section module.
+
+### 2.2 Fix collapse mechanism
+- [x] Add a unified `.ical-pro-section-body` wrapper around each section's content (everything below the header/first-child).
+- [x] Change the CSS collapse rule (currently `.setting-item:not(:first-child)` + `p`) to simply hide `.ical-pro-section-body` when `.is-collapsed` is set. This ensures custom divs (source rules, excluded paths, conditional blocks, support area) all collapse correctly.
+
+### 2.3 Fix clipboard write
+- [x] Wrap `navigator.clipboard.writeText()` in try/catch. On failure, show a `Notice("Copy failed — please copy manually")` fallback.
+
+### 2.4 Sync button state recovery
+- [x] After sync completes (success or failure), explicitly reset the sync button label/state so it doesn't rely solely on a DOM refresh cycle.
+
+### 2.5 Move Support section
+- [x] Move `renderSupportSection()` from its current position (line 70, between StatusCard and Destination) to after Advanced or into a collapsed About/Support section at the bottom. Primary config flow should not be interrupted by donation links.
+
+### 2.6 Expose hidden settings
+- [x] Add toggles in the Advanced section for `isOnlyTasksWithoutDatesAreTodos`, `ignoreOldTasks`, and `oldTaskInDays`. These are consumed by `IcalService` and `TaskFactory` but currently have zero UI — users can only change them by editing `data.json` manually.
+- [x] Add brief descriptions explaining what each toggle does (e.g. "Only export tasks without dates as VTODO to-dos", "Ignore tasks older than N days").
+
+### 2.7 Verification
+- [x] Run `npm run validate` — must pass.
+- [x] Visual comparison: settings page should look nearly identical to before (same sections, same order except Support moved).
+- [x] Collapse/expand works for every section, including sections with custom divs.
+
+**Acceptance criteria:** Settings page visually similar. Collapse works everywhere. TypeScript files are smaller and focused. `npm run validate` passes. No global CSS pollution.
+
+---
+
+## Phase 3: First-Run Configuration Experience
+
+Goal: a new user can go from empty config to first sync without needing to understand VEVENT/VTODO, source rules, or Gist scopes.
+
+### 3.1 Setup checklist status area
+- [x] Add a "Setup Checklist" panel at the top of settings (below status card) with steps: Choose destination → Add source path → Validate Gist / confirm local file → Sync now → Copy subscription URL. Each step shows ✅ or ➜ based on current settings state.
+
+### 3.2 Destination card redesign
+- [x] Replace the single destination toggle with two distinct cards: "Local File" and "Hosted Gist". Each card shows only its own fields when selected.
+
+### 3.3 Gist minimal-scope hint
+- [x] In the Gist configuration area, add a note: "Only the `gist` scope is required. Create a fine-grained PAT scoped to Gist only."
+- [x] Change PAT wording from "stored securely" to "stored locally by Obsidian plugin data" — it's plaintext `data.json`, not encrypted or keychain-backed. Apply to both `README.md` and `README_zh.md`.
+
+### 3.4 Subscription URL status indicator
+- [x] Show one of: "Not ready" (no destination configured), "Local path ready" (local file mode), or "Gist URL ready" (gist validated). Optionally show last-validated timestamp.
+
+### 3.5 README cleanup
+- [x] Remove duplicate "Core Capabilities" heading in README.
+- [x] Fix typo: "shcedule" → "schedule".
+- [x] Align README and UI terminology (PAT storage wording, feature descriptions).
+
+### 3.6 Verification
+- [x] Walk through empty-config → first sync manually. Path should be shorter and less jargon-heavy.
+- [x] Gist misconfiguration shows a clear next step, not a cryptic error.
+- [x] README and UI vocabulary match.
+
+**Acceptance criteria:** New user path is shorter. Gist errors are actionable. README/UI wording is consistent. Core sync logic unchanged.
+
+---
+
+## Phase 4: Parser Test Matrix
+
+Goal: protect the Markdown → iCalendar conversion quality with systematic test coverage. This is the plugin's most complex and most regress-prone layer.
+
+### 4.1 TaskFactory test matrix
+- [x] plain task (no metadata)
+- [x] dated task (📅)
+- [x] timed task (HH:MM)
+- [x] time range (HH:MM-HH:MM)
+- [x] emoji due / scheduled / start / completion dates
+- [x] recurrence (🔁 every day/week/month, with valid and invalid weekdays)
+- [x] alarm (⏰)
+- [x] priority (⏫/🔼/🔽)
+- [x] internal links ([[note]])
+- [x] tags / categories
+- [x] body / description (multiline)
+- [x] callout task (`> - [ ]`)
+- [x] malformed input (empty string, partial emoji, corrupted dates)
+- [x] Each category: at least 2 normal cases + 1 edge/error case.
+
+### 4.2 IcalService output tests
+- [x] VEVENT vs VTODO emission based on task type and settings
+- [x] DTSTART / DTEND formatting (date-only vs datetime, timezone handling)
+- [x] DUE for VTODO
+- [x] STATUS (COMPLETED, IN-PROCESS, NEEDS-ACTION)
+- [x] PRIORITY mapping (1, 5, 9)
+- [x] CATEGORIES output
+- [x] VALARM emission
+- [x] DESCRIPTION escaping (commas, semicolons, newlines)
+- [x] Line folding for long values
+
+### 4.3 Test file organization
+- [x] Split the monolithic `scripts/smoke-tests.ts` into focused test files (e.g. `tests/task-factory.test.ts`, `tests/ical-service.test.ts`, `tests/settings-migration.test.ts`, `tests/source-rules.test.ts`).
+- [x] Ensure `npm run validate` runs all test files.
+
+**Acceptance criteria:** Every parser feature has ≥2 normal + ≥1 edge-case test. Key ICS output fields have assertions. Regression detection is fast when parsing logic changes.
