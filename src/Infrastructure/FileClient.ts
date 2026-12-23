@@ -11,6 +11,12 @@ export class FileClient implements CalendarDestination {
 		return settings.isSaveToFileEnabled;
 	}
 
+	public getTargetKey(settings: Settings): string {
+		const path = normalizePath(settings.savePath);
+		const fname = settings.filename || "obsidian.ics";
+		return path === "/" ? fname : `${path}/${fname}`;
+	}
+
 	public async save(calendar: string, settings: Settings): Promise<void> {
 		const { savePath, filename } = settings;
 		const path = normalizePath(savePath);

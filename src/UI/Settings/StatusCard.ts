@@ -122,7 +122,7 @@ function renderStatusCardContent(ctx: SectionContext, statusCard: HTMLElement, o
 			syncBtn.setText("Syncing...");
 			syncBtn.removeClass("ical-sync-success", "ical-sync-fail");
 			try {
-				await plugin.saveCalendar();
+				await plugin.saveCalendar({ force: true });
 				syncBtn.setText("Synced!");
 				syncBtn.addClass("ical-sync-success");
 			} catch {

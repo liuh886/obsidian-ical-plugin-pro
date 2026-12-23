@@ -51,11 +51,22 @@ export class TaskIndexingService {
 	public async rebuild(settings: Settings): Promise<void> {
 		logger().log("Rebuilding task index...");
 		const revision = this.revision;
+		const matchingFiles = this.vault
+			.getMarkdownFiles()
+			.filter((file) => this.getSourceRuleForFile(file.path, settings) !== null);
 		const staged = new Map<string, { tasks: Task[]; stats: TaskIndexStats }>();
-		for (const file of this.vault.getMarkdownFiles()) {
-			const path = file.path;
-			const snapshot = await this.readSnapshot(file, path, settings);
-			if (snapshot) staged.set(path, snapshot);
+		const concurrency = 8;
+		for (let i = 0; i < matchingFiles.length; i += concurrency) {
+			const batch = matchingFiles.slice(i, i + concurrency);
+			const results = await Promise.all(
+				batch.map(async (file) => ({
+					path: file.path,
+					snapshot: await this.readSnapshot(file, file.path, settings),
+				})),
+			);
+			for (const entry of results) {
+				if (entry.snapshot) staged.set(entry.path, entry.snapshot);
+			}
 		}
 		if (revision !== this.revision) throw new Error("Sources changed during index rebuild; retry required");
 		// Publish one complete generation only after every source has been read successfully.

@@ -52,6 +52,7 @@ export default class ObsidianIcalPlugin extends Plugin {
 	private changeSyncId: number | null = null;
 	private activeSync: Promise<void> | null = null;
 	private syncAgain = false;
+	private syncForce = false;
 	private activeIndexFlush: Promise<void> | null = null;
 	private fileFlushFailures = 0;
 	private indexChanged = false;
@@ -193,11 +194,14 @@ export default class ObsidianIcalPlugin extends Plugin {
 		if (before !== this.indexFingerprint()) this.scheduleChangeSync();
 	}
 
-	public async saveCalendar(): Promise<void> {
+	public async saveCalendar(options: { force?: boolean } = {}): Promise<void> {
 		if (this.stopped) return;
 		if (this.changeSyncId !== null) {
 			window.clearTimeout(this.changeSyncId);
 			this.changeSyncId = null;
+		}
+		if (options.force) {
+			this.syncForce = true;
 		}
 		if (this.activeSync) {
 			this.syncAgain = true;
@@ -205,14 +209,16 @@ export default class ObsidianIcalPlugin extends Plugin {
 		}
 		this.activeSync = (async () => {
 			do {
+				const force = this.syncForce;
 				this.syncAgain = false;
-				await this.performCalendarSync();
+				this.syncForce = false;
+				await this.performCalendarSync(force);
 			} while (this.syncAgain);
 		})();
 		try { await this.activeSync; } finally { this.activeSync = null; }
 	}
 
-	private async performCalendarSync(): Promise<void> {
+	private async performCalendarSync(force = false): Promise<void> {
 		const timestamp = new Date();
 		try {
 			if (!this.indexReady || this.activeRebuild) await this.rebuildIndex();
@@ -232,10 +238,15 @@ export default class ObsidianIcalPlugin extends Plugin {
 				this.taskIndexService.getAllTasks(),
 				this.taskIndexService.getIndexStats(),
 				this.settings,
+				{ force },
 			);
+			const skippedCount = result.skippedDestinations?.length ?? 0;
+			const allSkipped = skippedCount > 0 && skippedCount === result.destinations.length;
 			this.lastSyncStatus = "Success";
 			this.lastSyncTime = timestamp.toLocaleTimeString();
-			this.lastSyncMessage = `Synced ${result.preview.exportedTaskCount} tasks to ${result.destinations.join(", ")}`;
+			this.lastSyncMessage = allSkipped
+				? `No changes (${result.preview.exportedTaskCount} tasks already up to date)`
+				: `Synced ${result.preview.exportedTaskCount} tasks to ${result.destinations.join(", ")}`;
 			this.recordSyncHistory({
 				status: "success",
 				timestamp: timestamp.toISOString(),
@@ -347,7 +358,7 @@ export default class ObsidianIcalPlugin extends Plugin {
 	private async runSyncWithNotice(startMessage: string, successMessage: string): Promise<void> {
 		new Notice(startMessage);
 		try {
-			await this.saveCalendar();
+			await this.saveCalendar({ force: true });
 			new Notice(successMessage);
 		} catch {
 			new Notice(`iCal Pro: sync failed. ${this.lastSyncMessage}`);
@@ -418,9 +429,12 @@ export default class ObsidianIcalPlugin extends Plugin {
 					throw error;
 				}
 			}
-			this.indexChanged ||= before !== this.indexFingerprint();
+			const changed = before !== this.indexFingerprint();
+			this.indexChanged ||= changed;
 			// New file events can arrive while identity state is persisted; drain those too.
-			await this.saveSettings();
+			if (changed || this.taskIdentityService.isDirty()) {
+				await this.saveSettings();
+			}
 		}
 		this.fileFlushFailures = 0;
 		if (this.indexChanged) {
@@ -455,6 +469,7 @@ export default class ObsidianIcalPlugin extends Plugin {
 	private async saveSettings(): Promise<void> {
 		if (this.stopped) return;
 		await this.settingsStore.save(this.settings, this.taskIndexService.getTaskIdentityState(), this.syncHistory);
+		this.taskIdentityService.markClean();
 		logger(this.settings.isDebug);
 	}
 

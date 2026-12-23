@@ -87,6 +87,78 @@ test("CalendarSyncService writes only to enabled destinations", async () => {
 	assert.equal(result.preview.exportedTaskCount, 1);
 });
 
+test("CalendarSyncService skips unchanged destinations unless forced or target changes", async () => {
+	let saves = 0;
+	let target = "obsidian.ics";
+	const destination = {
+		name: "local-file",
+		isEnabled: () => true,
+		getTargetKey: () => target,
+		save: async () => { saves++; },
+	};
+	const service = new CalendarSyncService(new IcalService(), [destination]);
+	const task = createTaskFromLine(
+		"- [ ] Prepare brief 📅 2026-04-03",
+		"obsidian://open?vault=Demo&file=Brief.md",
+		"Brief.md:2:- [ ] Prepare brief 📅 2026-04-03",
+		null,
+		"",
+		DEFAULT_SETTINGS,
+	);
+	assert.ok(task);
+	const stats = { discoveredTaskCount: 1, filteredTaskCount: 0, exportedTaskCount: 1, filteredReasons: [] };
+
+	const first = await service.sync([task!], stats, DEFAULT_SETTINGS);
+	assert.equal(saves, 1);
+	assert.deepEqual(first.skippedDestinations, []);
+
+	const second = await service.sync([task!], stats, DEFAULT_SETTINGS);
+	assert.equal(saves, 1);
+	assert.deepEqual(second.skippedDestinations, ["local-file"]);
+
+	const forced = await service.sync([task!], stats, DEFAULT_SETTINGS, { force: true });
+	assert.equal(saves, 2);
+	assert.deepEqual(forced.skippedDestinations, []);
+
+	target = "renamed.ics";
+	const retargeted = await service.sync([task!], stats, DEFAULT_SETTINGS);
+	assert.equal(saves, 3);
+	assert.deepEqual(retargeted.skippedDestinations, []);
+});
+
+test("TaskIdentityService migrates legacy full-body records to slim hashes and tracks dirtiness", () => {
+	const task = createTaskFromLine(
+		"- [ ] Review roadmap",
+		"obsidian://open?vault=Demo&file=notes.md",
+		"notes.md:3:- [ ] Review roadmap",
+		null,
+		"Very long legacy body content",
+		DEFAULT_SETTINGS,
+	);
+	assert.ok(task);
+	const service = new TaskIdentityService({
+		"notes.md": [{
+			id: "legacy-stable-id",
+			sourceKey: "notes.md:3:- [ ] Review roadmap",
+			line: 3,
+			summary: "Review roadmap",
+			body: "Very long legacy body content",
+			datesKey: "",
+		}],
+	});
+	assert.equal(service.isDirty(), false);
+	service.assign("notes.md", [task!]);
+	assert.equal(task!.getId(), "legacy-stable-id");
+	assert.equal(service.isDirty(), true);
+	const [record] = service.getState()["notes.md"];
+	assert.ok(record.sourceHash && record.bodyHash);
+	assert.equal(record.sourceKey, undefined);
+	assert.equal(record.body, undefined);
+	service.markClean();
+	service.assign("notes.md", [task!]);
+	assert.equal(service.isDirty(), false);
+});
+
 test("CalendarSyncService returns destination level report and throws structured error on partial failure", async () => {
 	const service = new CalendarSyncService(new IcalService(), [
 		{

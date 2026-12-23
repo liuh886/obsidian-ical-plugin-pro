@@ -22,7 +22,8 @@ test("legacy capture chooses actual Beijing meeting instant, not capture date", 
 	assert.equal(parsed.durationMinutes, null);
 	const output = new IcalService().getCalendar([parsed], settings);
 	assert.equal((output.match(/BEGIN:VEVENT/g) ?? []).length, 1);
-	assert.match(output, /DTEND;TZID=/);
+	assert.match(output, /DTSTART:20261014T070000Z/);
+	assert.match(output, /DTEND:20261014T074500Z/);
 	assert.doesNotMatch(output, /23:32|2026年10月14日|15：00/);
 });
 
@@ -55,11 +56,11 @@ test("date-only metadata creates an all-day event without inventing clock time",
 test("explicit midnight is timed and default end rolls into next year", () => {
 	const parsed = task("- [ ] Midnight [start:: 2027-01-01T00:00:00+08:00]");
 	assert.equal(parsed.hasTimedDate(), true);
-	assert.match(new IcalService().getCalendar([parsed], settings), /DTSTART;TZID=/);
+	assert.match(new IcalService().getCalendar([parsed], settings), /DTSTART:20261231T160000Z/);
 	const rollover = task("- [ ] Year end [start:: 2026-12-31T23:30:00+08:00]");
 	const expected = new Date(rollover.getRawDate("Start")!.getTime() + 45 * 60000);
 	assert.equal(expected.toISOString(), "2026-12-31T16:15:00.000Z");
-	assert.match(new IcalService().getCalendar([rollover], settings), /DTEND;TZID=/);
+	assert.match(new IcalService().getCalendar([rollover], settings), /DTEND:20261231T161500Z/);
 });
 
 test("ISO dates are never parsed as time ranges; Scheduled tasks are exported", () => {

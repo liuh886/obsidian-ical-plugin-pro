@@ -43,6 +43,7 @@ export interface Settings {
 	linkPlacement: LinkPlacement;
 	enableAlarms: boolean;
 	defaultAlarmOffset: number;
+	defaultEventDurationMinutes: number;
 	datedTasksAsAllDayEvents: boolean;
 }
 
@@ -106,6 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	linkPlacement: "Location",
 	enableAlarms: true,
 	defaultAlarmOffset: 20,
+	defaultEventDurationMinutes: 45,
 	datedTasksAsAllDayEvents: false,
 };
 
@@ -147,6 +149,11 @@ export const migrateSettings = (raw: LegacySettings | null | undefined): Setting
 			category: rule?.category?.trim() ?? "",
 		}))
 		.filter((rule, index, rules) => rule.path.length > 0 && rules.findIndex((candidate) => candidate.path === rule.path && candidate.category === rule.category) === index);
+
+	const rawDuration = Number(settings.defaultEventDurationMinutes);
+	settings.defaultEventDurationMinutes = Number.isFinite(rawDuration)
+		? Math.min(480, Math.max(5, Math.round(rawDuration)))
+		: DEFAULT_SETTINGS.defaultEventDurationMinutes;
 
 	return settings;
 };

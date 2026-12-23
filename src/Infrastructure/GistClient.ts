@@ -12,6 +12,11 @@ export class GistClient implements CalendarDestination {
 		return settings.isSaveToGistEnabled;
 	}
 
+	public getTargetKey(settings: Settings): string {
+		const fname = settings.filename || "obsidian.ics";
+		return `${settings.githubGistId}:${fname}`;
+	}
+
 	public async save(calendarContent: string, settings: Settings): Promise<void> {
 		const { githubPersonalAccessToken, githubGistId, filename } = settings;
 

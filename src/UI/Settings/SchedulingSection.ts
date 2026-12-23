@@ -79,6 +79,19 @@ export function renderDateSettings(ctx: SectionContext, containerEl: HTMLElement
 			});
 		});
 
+	new Setting(body)
+		.setName("Default event duration")
+		.setDesc("Duration in minutes for timed events without an explicit end time.")
+		.addSlider((slider) =>
+			slider
+				.setLimits(5, 240, 5)
+				.setDynamicTooltip()
+				.setValue(plugin.settings.defaultEventDurationMinutes)
+				.onChange((value) => {
+					runAsync(() => plugin.updateSettings({ defaultEventDurationMinutes: value }));
+				}),
+		);
+
 	const alarmSetting = new Setting(body)
 		.setName("Enable native notifications")
 		.setDesc("Include alerts in your calendar app. Use the alarm emoji with a minute offset to set a custom reminder.")

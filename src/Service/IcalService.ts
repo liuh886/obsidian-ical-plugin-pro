@@ -2,6 +2,7 @@ import { Task } from "../Model/Task";
 import { Settings } from "../Model/Settings";
 import { TaskStatus } from "../Model/TaskStatus";
 import { ICalBuilder } from "./ICalBuilder";
+import { buildVTimezoneLines } from "./VTimezoneBuilder";
 
 export interface CalendarProjection {
 	exportedTaskCount: number;
@@ -14,6 +15,7 @@ export class IcalService {
 	public getCalendar(tasks: Task[], settings: Settings): string {
 		const builder = new ICalBuilder();
 		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		let timezoneYear: number | null = null;
 
 		builder
 			.setCalendarName("Obsidian Calendar")
@@ -38,7 +40,7 @@ export class IcalService {
 			const eventTasks = settings.includeEventsOrTodos === "EventsAndTodos"
 				? (promoteUntimed ? [...timedTasks, ...untimedTasks] : timedTasks)
 				: datedTasks;
-			this.addEventsToBuilder(eventTasks, settings, builder, timezone);
+			timezoneYear = this.addEventsToBuilder(eventTasks, settings, builder, timezone);
 		}
 
 		if (includeTodos) {
@@ -46,6 +48,10 @@ export class IcalService {
 				? (promoteUntimed ? floatingTasks : [...untimedTasks, ...floatingTasks])
 				: (settings.isOnlyTasksWithoutDatesAreTodos ? floatingTasks : exportableTasks);
 			this.addToDosToBuilder(todoTasks, settings, builder);
+		}
+
+		if (timezoneYear !== null) {
+			builder.setVTimezone(buildVTimezoneLines(timezone, timezoneYear));
 		}
 
 		return builder.build();
@@ -61,22 +67,32 @@ export class IcalService {
 		};
 	}
 
-	private addEventsToBuilder(tasks: Task[], settings: Settings, builder: ICalBuilder, timezone: string): void {
+	private addEventsToBuilder(tasks: Task[], settings: Settings, builder: ICalBuilder, timezone: string): number | null {
+		let timezoneYear: number | null = null;
 		tasks.forEach((task) => {
-			this.addEventToBuilder(task, null, "", settings, builder, timezone);
+			const usedYear = this.addEventToBuilder(task, null, "", settings, builder, timezone);
+			if (usedYear !== null && (timezoneYear === null || usedYear < timezoneYear)) {
+				timezoneYear = usedYear;
+			}
 		});
+		return timezoneYear;
 	}
 
-	private addEventToBuilder(task: Task, dateStr: string | null, prependSummary: string, settings: Settings, builder: ICalBuilder, timezone: string): void {
+	private addEventToBuilder(task: Task, dateStr: string | null, prependSummary: string, settings: Settings, builder: ICalBuilder, timezone: string): number | null {
+		let timezoneYear: number | null = null;
 		if (dateStr === null) {
 			for (const name of this.getEventDateNames(task, settings)) {
 				const multiple = settings.howToProcessMultipleDates === "CreateMultipleEvents";
 				const prefix = multiple ? ({ Start: "🛫 ", Scheduled: "⏳ ", Due: "📅 " }[name] ?? "") : prependSummary;
-				this.processSingleEvent(task, name, prefix, settings, builder, timezone);
+				const usedYear = this.processSingleEvent(task, name, prefix, settings, builder, timezone);
+				if (usedYear !== null && (timezoneYear === null || usedYear < timezoneYear)) {
+					timezoneYear = usedYear;
+				}
 			}
 		} else {
-			this.renderEvent(task, dateStr, true, prependSummary, settings, builder, timezone);
+			timezoneYear = this.renderEvent(task, dateStr, true, prependSummary, settings, builder, timezone);
 		}
+		return timezoneYear;
 	}
 
 	private getEventDateNames(task: Task, settings: Settings): string[] {
@@ -86,53 +102,70 @@ export class IcalService {
 		return settings.howToProcessMultipleDates === "CreateMultipleEvents" ? available : available.slice(0, 1);
 	}
 
-	private processSingleEvent(task: Task, dateName: string, prepend: string, settings: Settings, builder: ICalBuilder, timezone: string) {
+	private processSingleEvent(task: Task, dateName: string, prepend: string, settings: Settings, builder: ICalBuilder, timezone: string): number | null {
 		const rawDate = task.getRawDate(dateName);
-		if (!rawDate) return;
+		if (!rawDate) return null;
 
 		const hasTime = task.explicitTime || rawDate.getHours() !== 0 || rawDate.getMinutes() !== 0;
 		const format = hasTime ? "YYYYMMDD[T]HHmmss" : "YYYYMMDD";
 		const dateStr = task.getDate(dateName, format);
 
-		this.renderEvent(task, dateStr, hasTime, prepend, settings, builder, timezone, dateName);
+		return this.renderEvent(task, dateStr, hasTime, prepend, settings, builder, timezone, dateName);
 	}
 
-	private renderEvent(task: Task, dateValue: string, hasTime: boolean, prepend: string, settings: Settings, builder: ICalBuilder, timezone: string, dateName = "Due") {
+	private renderEvent(task: Task, dateValue: string, hasTime: boolean, prepend: string, settings: Settings, builder: ICalBuilder, timezone: string, dateName = "Due"): number | null {
 		builder.beginEvent();
 		const multiple = settings.howToProcessMultipleDates === "CreateMultipleEvents" && this.getEventDateNames(task, settings).length > 1;
 		builder.addEventProperty("UID", multiple ? `${task.getId()}:${dateName}` : task.getId(), false);
 		builder.addEventProperty("DTSTAMP", this.getUtcTimestamp(), false);
 
-		const dateKey = hasTime ? `DTSTART;TZID=${timezone}` : "DTSTART;VALUE=DATE";
-		builder.addEventProperty(dateKey, dateValue, false);
+		const rawDate = task.getRawDate(dateName);
+		const rrule = task.getRecurrenceRule();
+		const useTzid = hasTime && Boolean(rrule) && rawDate !== null;
+		let timezoneYear: number | null = null;
+
+		if (!hasTime) {
+			builder.addEventProperty("DTSTART;VALUE=DATE", dateValue, false);
+		} else if (useTzid && rawDate) {
+			builder.addEventProperty(`DTSTART;TZID=${timezone}`, dateValue, false);
+			timezoneYear = rawDate.getFullYear();
+		} else if (rawDate) {
+			builder.addEventProperty("DTSTART", this.formatUtcDateTime(rawDate), false);
+		} else {
+			builder.addEventProperty(`DTSTART;TZID=${timezone}`, dateValue, false);
+		}
 
 		builder.addEventProperty("SUMMARY", this.getSummary(task, prepend));
 		if (task.getPriority() !== null) builder.addEventProperty("PRIORITY", String(task.getPriority()), false);
-		const rrule = task.getRecurrenceRule();
 		if (rrule) builder.addEventProperty("RRULE", rrule, false);
-		if (task.getCategories().length > 0) builder.addEventProperty("CATEGORIES", task.getCategories().join(","), false);
+		builder.addCategories(task.getCategories());
 		if (task.status === TaskStatus.Cancelled) builder.addEventProperty("STATUS", "CANCELLED", false);
 		const description = this.getDescription(task, settings);
 		if (description) builder.addEventProperty("DESCRIPTION", description);
 		if (this.shouldIncludeLocation(settings)) builder.addEventProperty("LOCATION", task.getLocation());
-		const duration = task.getDurationMinutes() ?? 45;
+
+		const duration = task.getDurationMinutes() ?? settings.defaultEventDurationMinutes;
 		if (hasTime && duration) {
-			const endDate = this.addMinutes(task.getRawDate(dateName), duration);
-			if (endDate) builder.addEventProperty(`DTEND;TZID=${timezone}`, this.formatDateTime(endDate), false);
-		}
-		if (!hasTime) {
-			const endDate = task.getRawDate(dateName);
+			const endDate = this.addMinutes(rawDate, duration);
 			if (endDate) {
-				const nextDay = new Date(endDate);
-				nextDay.setDate(nextDay.getDate() + 1);
-				builder.addEventProperty("DTEND;VALUE=DATE", this.formatDateTime(nextDay).slice(0, 8), false);
+				if (useTzid) {
+					builder.addEventProperty(`DTEND;TZID=${timezone}`, this.formatDateTime(endDate), false);
+				} else {
+					builder.addEventProperty("DTEND", this.formatUtcDateTime(endDate), false);
+				}
 			}
+		}
+		if (!hasTime && rawDate) {
+			const nextDay = new Date(rawDate);
+			nextDay.setDate(nextDay.getDate() + 1);
+			builder.addEventProperty("DTEND;VALUE=DATE", this.formatDateTime(nextDay).slice(0, 8), false);
 		}
 
 		if (settings.enableAlarms && task.alarmOffset !== null) {
 			builder.addAlarm(task.alarmOffset, this.getSummary(task));
 		}
 		builder.endEvent();
+		return timezoneYear;
 	}
 
 	private addToDosToBuilder(tasks: Task[], settings: Settings, builder: ICalBuilder): void {
@@ -143,18 +176,23 @@ export class IcalService {
 			if (task.getPriority() !== null) builder.addEventProperty("PRIORITY", String(task.getPriority()), false);
 			const rrule = task.getRecurrenceRule();
 			if (rrule) builder.addEventProperty("RRULE", rrule, false);
-			if (task.getCategories().length > 0) builder.addEventProperty("CATEGORIES", task.getCategories().join(","), false);
+			builder.addCategories(task.getCategories());
 			const status = this.getTodoStatus(task);
 			if (status) builder.addEventProperty("STATUS", status, false);
-			
+			const percentComplete = this.getPercentComplete(task);
+			if (percentComplete !== null) builder.addEventProperty("PERCENT-COMPLETE", String(percentComplete), false);
+
 			if (task.hasAnyDate()) {
 				builder.addEventProperty("DTSTAMP", this.getUtcTimestamp(), false);
 				if (task.hasA("Due")) {
 					const hasTime = task.hasTimedDate();
-					const format = hasTime ? "YYYYMMDD[T]HHmmss" : "YYYYMMDD";
-					const dateValue = task.getDate("Due", format);
-					const dateKey = hasTime ? "DUE" : "DUE;VALUE=DATE";
-					builder.addEventProperty(dateKey, dateValue, false);
+					const rawDue = task.getRawDate("Due");
+					if (hasTime && rawDue) {
+						builder.addEventProperty("DUE", this.formatUtcDateTime(rawDue), false);
+					} else {
+						const dateValue = task.getDate("Due", "YYYYMMDD");
+						builder.addEventProperty("DUE;VALUE=DATE", dateValue, false);
+					}
 				}
 			}
 			const completedAt = task.getCompletedAt();
@@ -165,6 +203,10 @@ export class IcalService {
 			const description = this.getDescription(task, settings);
 			if (description) builder.addEventProperty("DESCRIPTION", description);
 			if (this.shouldIncludeLocation(settings)) builder.addEventProperty("LOCATION", task.getLocation());
+
+			if (settings.enableAlarms && task.alarmOffset !== null) {
+				builder.addAlarm(task.alarmOffset, this.getSummary(task));
+			}
 			builder.endToDo();
 		});
 	}
@@ -318,6 +360,21 @@ export class IcalService {
 			case TaskStatus.Todo:
 			case TaskStatus.Important:
 				return "NEEDS-ACTION";
+			default:
+				return null;
+		}
+	}
+
+	private getPercentComplete(task: Task): number | null {
+		switch (task.status) {
+			case TaskStatus.Done:
+				return 100;
+			case TaskStatus.InProgress:
+				return 50;
+			case TaskStatus.Todo:
+			case TaskStatus.Important:
+				return 0;
+			case TaskStatus.Cancelled:
 			default:
 				return null;
 		}

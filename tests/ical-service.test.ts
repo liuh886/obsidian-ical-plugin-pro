@@ -5,7 +5,13 @@ import { IcalService } from "../src/Service/IcalService";
 import { DEFAULT_SETTINGS } from "../src/Model/Settings";
 import { Task } from "../src/Model/Task";
 import { TaskStatus } from "../src/Model/TaskStatus";
+import { computeSemanticFingerprint } from "../src/Service/ICalBuilder";
+import { buildVTimezoneLines } from "../src/Service/VTimezoneBuilder";
 import { PLUGIN_VERSION } from "../src/version";
+
+function utcStamp(date: Date): string {
+	return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
 
 const encoder = new TextEncoder();
 const FILE_URI = "obsidian://open?vault=Demo&file=Test.md";
@@ -20,12 +26,13 @@ function ical(tasks: Task[], settings = DEFAULT_SETTINGS) {
 
 // ─── VEVENT vs VTODO ──────────────────────────────────────────────────────────
 
-test("VEVENT: timed task emits VEVENT with DTSTART;TZID", () => {
+test("VEVENT: single timed task emits UTC DTSTART without VTIMEZONE", () => {
 	const task = makeTask("- [ ] 09:00 Meeting", new Date("2026-06-15T00:00:00"));
 	assert.ok(task);
 	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "EventsAndTodos" });
 	assert.match(cal, /BEGIN:VEVENT/);
-	assert.match(cal, /DTSTART;TZID=/);
+	assert.match(cal, new RegExp(`DTSTART:${utcStamp(new Date("2026-06-15T09:00:00"))}`));
+	assert.doesNotMatch(cal, /BEGIN:VTIMEZONE/);
 	assert.doesNotMatch(cal, /BEGIN:VTODO/);
 });
 
@@ -104,21 +111,28 @@ test("DTSTART: datetime for timed task", () => {
 	const task = makeTask("- [ ] 09:00 Meeting", new Date("2026-06-15T00:00:00"));
 	assert.ok(task);
 	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "EventsOnly" });
-	assert.match(cal, /DTSTART;TZID=[^:]+:20260615T090000/);
+	assert.match(cal, new RegExp(`DTSTART:${utcStamp(new Date("2026-06-15T09:00:00"))}`));
 });
 
 test("DTEND: computed from duration for timed task with time range", () => {
 	const task = makeTask("- [ ] 09:00-10:30 Workshop", new Date("2026-06-15T00:00:00"));
 	assert.ok(task);
 	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "EventsOnly" });
-	assert.match(cal, /DTEND;TZID=[^:]+:20260615T103000/);
+	assert.match(cal, new RegExp(`DTEND:${utcStamp(new Date("2026-06-15T10:30:00"))}`));
 });
 
 test("DTEND: timed events default to 45 minutes when no duration", () => {
 	const task = makeTask("- [ ] 09:00 Meeting", new Date("2026-06-15T00:00:00"));
 	assert.ok(task);
 	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "EventsOnly" });
-	assert.match(cal, /DTEND;TZID=[^:]+:20260615T094500/);
+	assert.match(cal, new RegExp(`DTEND:${utcStamp(new Date("2026-06-15T09:45:00"))}`));
+});
+
+test("DTEND: respects configurable defaultEventDurationMinutes", () => {
+	const task = makeTask("- [ ] 09:00 Meeting", new Date("2026-06-15T00:00:00"));
+	assert.ok(task);
+	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "EventsOnly", defaultEventDurationMinutes: 60 });
+	assert.match(cal, new RegExp(`DTEND:${utcStamp(new Date("2026-06-15T10:00:00"))}`));
 });
 
 // ─── DUE (VTODO) ─────────────────────────────────────────────────────────────
@@ -135,7 +149,7 @@ test("DUE: datetime for timed task in TodosOnly mode", () => {
 	assert.ok(task);
 	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "TodosOnly", isOnlyTasksWithoutDatesAreTodos: false });
 	assert.match(cal, /BEGIN:VTODO/);
-	assert.match(cal, /DUE:20260615T140000/);
+	assert.match(cal, new RegExp(`DUE:${utcStamp(new Date("2026-06-15T14:00:00"))}`));
 });
 
 // ─── STATUS ───────────────────────────────────────────────────────────────────
@@ -430,7 +444,7 @@ test("multiple dates: PreferDueDate uses Due", () => {
 		howToProcessMultipleDates: "PreferDueDate",
 	});
 	// The Due date is used as the primary DTSTART
-	assert.match(cal, /DTSTART;TZID=[^:]+:20260615T\d{6}/);
+	assert.match(cal, new RegExp(`DTSTART:${utcStamp(new Date("2026-06-15T09:00:00"))}`));
 });
 
 test("multiple dates: PreferStartDate uses Start", () => {
@@ -442,7 +456,7 @@ test("multiple dates: PreferStartDate uses Start", () => {
 		howToProcessMultipleDates: "PreferStartDate",
 	});
 	// The Start date is used as the primary DTSTART
-	assert.match(cal, /DTSTART;TZID=[^:]+:20260601T\d{6}/);
+	assert.match(cal, new RegExp(`DTSTART:${utcStamp(new Date("2026-06-01T09:00:00"))}`));
 });
 
 test("multiple dates: CreateMultipleEvents creates one VEVENT per date", () => {
@@ -454,8 +468,8 @@ test("multiple dates: CreateMultipleEvents creates one VEVENT per date", () => {
 		howToProcessMultipleDates: "CreateMultipleEvents",
 	});
 	// Both dates appear as separate DTSTART entries
-	assert.match(cal, /DTSTART;TZID=[^:]+:20260601T\d{6}/);
-	assert.match(cal, /DTSTART;TZID=[^:]+:20260615T\d{6}/);
+	assert.match(cal, new RegExp(`DTSTART:${utcStamp(new Date("2026-06-01T09:00:00"))}`));
+	assert.match(cal, new RegExp(`DTSTART:${utcStamp(new Date("2026-06-15T09:00:00"))}`));
 });
 
 // ─── COMPLETED timestamp ──────────────────────────────────────────────────────
@@ -515,7 +529,7 @@ test("datedTasksAsAllDayEvents: timed task unchanged as VEVENT", () => {
 		datedTasksAsAllDayEvents: true,
 	});
 	assert.match(cal, /BEGIN:VEVENT/);
-	assert.match(cal, /DTSTART;TZID=/);
+	assert.match(cal, new RegExp(`DTSTART:${utcStamp(new Date("2026-06-15T09:00:00"))}`));
 	assert.doesNotMatch(cal, /BEGIN:VTODO/);
 });
 
@@ -624,4 +638,83 @@ test("datedTasksAsAllDayEvents: EventsOnly mode behaves consistently with or wit
 		(calOff.match(/BEGIN:VTODO/g) || []).length,
 		(calOn.match(/BEGIN:VTODO/g) || []).length,
 	);
+});
+
+// ─── RFC 5545 VTIMEZONE, VTODO VALARM/PERCENT-COMPLETE, CATEGORIES, Fingerprint ─
+
+test("VTIMEZONE: recurring timed VEVENT emits TZID and matching VTIMEZONE block", () => {
+	const task = makeTask("- [ ] 09:00 Standup 🔁 every weekday", new Date("2026-06-15T00:00:00"));
+	assert.ok(task);
+	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "EventsOnly" });
+	assert.match(cal, /BEGIN:VTIMEZONE/);
+	assert.match(cal, /END:VTIMEZONE/);
+	assert.match(cal, /DTSTART;TZID=[^:]+:20260615T090000/);
+	assert.match(cal, /DTEND;TZID=[^:]+:20260615T094500/);
+	assert.ok(cal.indexOf("BEGIN:VTIMEZONE") < cal.indexOf("BEGIN:VEVENT"));
+});
+
+test("VTimezoneBuilder: produces STANDARD block for fixed-offset zone and DAYLIGHT/STANDARD for DST zone", () => {
+	const fixed = buildVTimezoneLines("Asia/Shanghai", 2026).join("\r\n");
+	assert.match(fixed, /BEGIN:VTIMEZONE/);
+	assert.match(fixed, /TZID:Asia\/Shanghai/);
+	assert.match(fixed, /TZOFFSETTO:\+0800/);
+	assert.doesNotMatch(fixed, /BEGIN:DAYLIGHT/);
+
+	const dst = buildVTimezoneLines("America/New_York", 2026).join("\r\n");
+	assert.match(dst, /BEGIN:VTIMEZONE/);
+	assert.match(dst, /TZID:America\/New_York/);
+	assert.match(dst, /BEGIN:DAYLIGHT/);
+	assert.match(dst, /BEGIN:STANDARD/);
+	assert.match(dst, /TZOFFSETTO:-0400/);
+	assert.match(dst, /TZOFFSETTO:-0500/);
+});
+
+test("VTODO: emits VALARM when enabled and alarmOffset present", () => {
+	const task = makeTask("- [ ] Send report ⏰ 15");
+	assert.ok(task);
+	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "TodosOnly", enableAlarms: true });
+	assert.match(cal, /BEGIN:VTODO/);
+	assert.match(cal, /BEGIN:VALARM/);
+	assert.match(cal, /TRIGGER:-PT15M/);
+});
+
+test("VTODO: emits PERCENT-COMPLETE by status", () => {
+	const todo = makeTask("- [ ] Open");
+	const doing = makeTask("- [/] Doing");
+	const done = makeTask("- [x] Done");
+	const cancelled = makeTask("- [-] Dropped");
+	assert.ok(todo && doing && done && cancelled);
+	const base = { ...DEFAULT_SETTINGS, includeEventsOrTodos: "TodosOnly" as const, isOnlyTasksWithoutDatesAreTodos: false };
+	assert.match(ical([todo], base), /PERCENT-COMPLETE:0/);
+	assert.match(ical([doing], base), /PERCENT-COMPLETE:50/);
+	assert.match(ical([done], base), /PERCENT-COMPLETE:100/);
+	assert.doesNotMatch(ical([cancelled], base), /PERCENT-COMPLETE:/);
+});
+
+test("CATEGORIES: escapes commas, semicolons, and backslashes per item", () => {
+	const task = new Task(TaskStatus.Todo, [], "Task", FILE_URI, "test:0", "", null, null, null, ["a,b", "c;d", "e\\f"]);
+	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "TodosOnly", isOnlyTasksWithoutDatesAreTodos: false });
+	assert.match(cal, /CATEGORIES:a\\,b,c\\;d,e\\\\f/);
+});
+
+test("computeSemanticFingerprint: ignores volatile DTSTAMP and X-WR-DATE headers", () => {
+	const base = [
+		"BEGIN:VCALENDAR",
+		"VERSION:2.0",
+		"X-WR-DATE:20261223T010000Z",
+		"X-WR-CALDESC:Last updated at time A",
+		"BEGIN:VTODO",
+		"UID:1",
+		"DTSTAMP:20261223T010000Z",
+		"SUMMARY:Same task",
+		"END:VTODO",
+		"END:VCALENDAR",
+	].join("\r\n");
+	const later = base
+		.replace("20261223T010000Z", "20261223T020000Z")
+		.replace("time A", "time B")
+		.replace("DTSTAMP:20261223T010000Z", "DTSTAMP:20261223T020000Z");
+	const modified = base.replace("Same task", "Different task");
+	assert.equal(computeSemanticFingerprint(base), computeSemanticFingerprint(later));
+	assert.notEqual(computeSemanticFingerprint(base), computeSemanticFingerprint(modified));
 });

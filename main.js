@@ -34,6 +34,132 @@ module.exports = __toCommonJS(main_exports);
 // src/ObsidianIcalPlugin.ts
 var import_obsidian9 = require("obsidian");
 
+// src/version.ts
+var PLUGIN_VERSION = "2.2.0";
+
+// src/Service/ICalBuilder.ts
+var ICalBuilder = class {
+  constructor() {
+    __publicField(this, "headerLines", []);
+    __publicField(this, "timezoneLines", []);
+    __publicField(this, "lines", []);
+    __publicField(this, "encoder", new TextEncoder());
+    this.headerLines.push("BEGIN:VCALENDAR");
+    this.headerLines.push("VERSION:2.0");
+    this.headerLines.push(`PRODID:-//liuh886//obsidian-ical-plugin-pro v${PLUGIN_VERSION}//EN`);
+    this.headerLines.push("CALSCALE:GREGORIAN");
+  }
+  setCalendarName(name) {
+    this.headerLines.push(`X-WR-CALNAME:${this.escapeText(name)}`);
+    this.headerLines.push(`NAME:${this.escapeText(name)}`);
+    return this;
+  }
+  setTimezone(tz) {
+    this.headerLines.push(`X-WR-TIMEZONE:${tz}`);
+    return this;
+  }
+  setLastUpdated(date) {
+    const formattedDate = date.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+    this.headerLines.push(`X-WR-DATE:${formattedDate}`);
+    this.headerLines.push(`X-WR-CALDESC:${this.escapeText(`Last updated at ${date.toLocaleString()}`)}`);
+    return this;
+  }
+  setRefreshInterval(minutes) {
+    this.headerLines.push(`X-PUBLISHED-TTL:PT${minutes}M`);
+    this.headerLines.push(`REFRESH-INTERVAL;VALUE=DURATION:PT${minutes}M`);
+    return this;
+  }
+  setVTimezone(lines) {
+    this.timezoneLines = [...lines];
+    return this;
+  }
+  addProperty(key, value) {
+    this.lines.push(`${key}:${this.escapeText(value)}`);
+    return this;
+  }
+  beginEvent() {
+    this.lines.push("BEGIN:VEVENT");
+    return this;
+  }
+  endEvent() {
+    this.lines.push("END:VEVENT");
+    return this;
+  }
+  beginToDo() {
+    this.lines.push("BEGIN:VTODO");
+    return this;
+  }
+  endToDo() {
+    this.lines.push("END:VTODO");
+    return this;
+  }
+  addAlarm(minutesBefore, summary) {
+    this.lines.push("BEGIN:VALARM");
+    this.lines.push("ACTION:DISPLAY");
+    this.lines.push(`DESCRIPTION:${this.escapeText(summary)}`);
+    this.lines.push(`TRIGGER:-PT${minutesBefore}M`);
+    this.lines.push("END:VALARM");
+    return this;
+  }
+  addCategories(categories) {
+    if (categories.length === 0) return this;
+    const escaped = categories.map((category) => this.escapeText(category)).join(",");
+    this.lines.push(`CATEGORIES:${escaped}`);
+    return this;
+  }
+  addEventProperty(key, value, escape = true) {
+    const escapedValue = escape ? this.escapeText(value) : value;
+    this.lines.push(`${key}:${escapedValue}`);
+    return this;
+  }
+  build() {
+    const allLines = [...this.headerLines, ...this.timezoneLines, ...this.lines, "END:VCALENDAR"];
+    return allLines.map((line) => this.foldLine(line)).join("\r\n") + "\r\n";
+  }
+  escapeText(text) {
+    if (!text) return "";
+    return text.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n").replace(/\r/g, "");
+  }
+  foldLine(line) {
+    if (this.encoder.encode(line).length <= 75) {
+      return line;
+    }
+    const segments = [];
+    let currentSegment = "";
+    for (const character of line) {
+      const nextSegment = currentSegment + character;
+      const prefixBytes = segments.length === 0 ? 0 : 1;
+      if (this.encoder.encode(nextSegment).length + prefixBytes > 75) {
+        segments.push(currentSegment);
+        currentSegment = character;
+        continue;
+      }
+      currentSegment = nextSegment;
+    }
+    if (currentSegment.length > 0) {
+      segments.push(currentSegment);
+    }
+    return segments.map((segment, index) => index === 0 ? segment : ` ${segment}`).join("\r\n");
+  }
+};
+function stableHash(input) {
+  let h1 = 2166136261;
+  let h2 = 16777619;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 16777619);
+    h2 ^= c ^ i & 255;
+    h2 = Math.imul(h2, 2246822507);
+  }
+  return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+}
+function computeSemanticFingerprint(ics) {
+  const unfolded = ics.replace(/\r?\n[ \t]/g, "");
+  const stableLines = unfolded.split(/\r?\n/).filter((line) => line.length > 0).filter((line) => !/^(DTSTAMP|X-WR-DATE|X-WR-CALDESC):/.test(line));
+  return stableHash(stableLines.join("\n"));
+}
+
 // src/Application/SyncExecutionError.ts
 var SyncExecutionError = class extends Error {
   constructor(message, result) {
@@ -88,19 +214,34 @@ var CalendarSyncService = class {
     __publicField(this, "icalService", icalService);
     __publicField(this, "destinations", destinations);
     __publicField(this, "previewService");
+    __publicField(this, "lastFingerprints", /* @__PURE__ */ new Map());
     this.previewService = new SyncPreviewService(icalService);
   }
-  async sync(tasks, indexStats, settings) {
+  async sync(tasks, indexStats, settings, options = {}) {
     const enabledDestinations = this.destinations.filter((destination) => destination.isEnabled(settings));
     if (enabledDestinations.length === 0) {
       throw new Error("No save destination enabled. Configure local save or GitHub Gist sync first.");
     }
     const calendar = this.icalService.getCalendar(tasks, settings);
+    const fingerprint = computeSemanticFingerprint(calendar);
     const preview = this.previewService.build(tasks, indexStats, settings);
     const destinationResults = [];
+    const skippedDestinations = [];
     for (const destination of enabledDestinations) {
+      const targetKey = destination.getTargetKey ? destination.getTargetKey(settings) : "default";
+      const fingerprintKey = `${destination.name}:${targetKey}`;
+      if (!options.force && this.lastFingerprints.get(fingerprintKey) === fingerprint) {
+        skippedDestinations.push(destination.name);
+        destinationResults.push({
+          name: destination.name,
+          status: "success",
+          message: "No changes (skipped)"
+        });
+        continue;
+      }
       try {
         await destination.save(calendar, settings);
+        this.lastFingerprints.set(fingerprintKey, fingerprint);
         destinationResults.push({
           name: destination.name,
           status: "success",
@@ -117,6 +258,7 @@ var CalendarSyncService = class {
     const result = {
       taskCount: tasks.length,
       destinations: enabledDestinations.map((destination) => destination.name),
+      skippedDestinations,
       destinationResults,
       preview,
       calendarSize: calendar.length,
@@ -326,6 +468,7 @@ var DEFAULT_SETTINGS = {
   linkPlacement: "Location",
   enableAlarms: true,
   defaultAlarmOffset: 20,
+  defaultEventDurationMinutes: 45,
   datedTasksAsAllDayEvents: false
 };
 var migrateSettings = (raw) => {
@@ -355,6 +498,8 @@ var migrateSettings = (raw) => {
       category: (_c2 = (_b2 = rule == null ? void 0 : rule.category) == null ? void 0 : _b2.trim()) != null ? _c2 : ""
     };
   }).filter((rule, index, rules) => rule.path.length > 0 && rules.findIndex((candidate) => candidate.path === rule.path && candidate.category === rule.category) === index);
+  const rawDuration = Number(settings.defaultEventDurationMinutes);
+  settings.defaultEventDurationMinutes = Number.isFinite(rawDuration) ? Math.min(480, Math.max(5, Math.round(rawDuration))) : DEFAULT_SETTINGS.defaultEventDurationMinutes;
   return settings;
 };
 var prepareSettingsForSave = (settings) => {
@@ -493,9 +638,17 @@ var SyncReadinessService = class {
 };
 
 // src/Application/TaskIdentityService.ts
+var MAX_SUMMARY_LENGTH = 120;
 var TaskIdentityService = class {
   constructor(state = {}) {
     __publicField(this, "state", state);
+    __publicField(this, "dirty", false);
+  }
+  isDirty() {
+    return this.dirty;
+  }
+  markClean() {
+    this.dirty = false;
   }
   assign(filePath, tasks) {
     var _a;
@@ -511,10 +664,16 @@ var TaskIdentityService = class {
       }
       nextRecords.push(this.toRecord(task));
     }
+    if (this.hasChanged(previousRecords, nextRecords)) {
+      this.dirty = true;
+    }
     this.state[filePath] = nextRecords;
   }
   removeFile(filePath) {
-    delete this.state[filePath];
+    if (Object.prototype.hasOwnProperty.call(this.state, filePath)) {
+      delete this.state[filePath];
+      this.dirty = true;
+    }
   }
   renameFile(oldPath, newPath) {
     if (!this.state[oldPath]) {
@@ -522,9 +681,21 @@ var TaskIdentityService = class {
     }
     this.state[newPath] = this.state[oldPath];
     delete this.state[oldPath];
+    this.dirty = true;
   }
   getState() {
     return this.state;
+  }
+  hasChanged(previous, next) {
+    if (previous.length !== next.length) return true;
+    for (let i = 0; i < previous.length; i++) {
+      const a = previous[i];
+      const b = next[i];
+      if (a.id !== b.id || a.line !== b.line || a.summary !== b.summary || a.datesKey !== b.datesKey || a.sourceHash !== b.sourceHash || a.bodyHash !== b.bodyHash || a.sourceKey !== void 0 || a.body !== void 0) {
+        return true;
+      }
+    }
+    return false;
   }
   findBestMatch(task, records, consumedRecords) {
     let bestIndex = -1;
@@ -542,18 +713,24 @@ var TaskIdentityService = class {
     return bestScore >= 50 ? bestIndex : -1;
   }
   score(task, record) {
-    if (task.sourceKey === record.sourceKey) {
+    const taskSourceHash = stableHash(task.sourceKey);
+    if (record.sourceHash && taskSourceHash === record.sourceHash) {
+      return 100;
+    }
+    if (record.sourceKey && task.sourceKey === record.sourceKey) {
       return 100;
     }
     const taskLine = this.extractLineNumber(task.sourceKey);
+    const trimmedSummary = this.trimSummary(task.summary);
+    const taskBodyHash = stableHash(task.body);
     let score = 0;
     if (taskLine !== null && taskLine === record.line) {
       score += 70;
     }
-    if (task.summary === record.summary) {
+    if (trimmedSummary === record.summary || task.summary === record.summary) {
       score += 20;
     }
-    if (task.body === record.body) {
+    if (record.bodyHash && taskBodyHash === record.bodyHash || record.body !== void 0 && task.body === record.body) {
       score += 10;
     }
     if (this.getDatesKey(task) === record.datesKey) {
@@ -565,12 +742,15 @@ var TaskIdentityService = class {
     var _a;
     return {
       id: task.getId(),
-      sourceKey: task.sourceKey,
       line: (_a = this.extractLineNumber(task.sourceKey)) != null ? _a : -1,
-      summary: task.summary,
-      body: task.body,
-      datesKey: this.getDatesKey(task)
+      summary: this.trimSummary(task.summary),
+      datesKey: this.getDatesKey(task),
+      sourceHash: stableHash(task.sourceKey),
+      bodyHash: stableHash(task.body)
     };
+  }
+  trimSummary(summary) {
+    return summary.length > MAX_SUMMARY_LENGTH ? summary.slice(0, MAX_SUMMARY_LENGTH) : summary;
   }
   getDatesKey(task) {
     return task.dates.map((date) => `${date.name}:${date.date.toISOString()}`).join("|");
@@ -711,11 +891,20 @@ var TaskIndexingService = class {
   async rebuild(settings) {
     logger().log("Rebuilding task index...");
     const revision = this.revision;
+    const matchingFiles = this.vault.getMarkdownFiles().filter((file) => this.getSourceRuleForFile(file.path, settings) !== null);
     const staged = /* @__PURE__ */ new Map();
-    for (const file of this.vault.getMarkdownFiles()) {
-      const path = file.path;
-      const snapshot = await this.readSnapshot(file, path, settings);
-      if (snapshot) staged.set(path, snapshot);
+    const concurrency = 8;
+    for (let i = 0; i < matchingFiles.length; i += concurrency) {
+      const batch = matchingFiles.slice(i, i + concurrency);
+      const results = await Promise.all(
+        batch.map(async (file) => ({
+          path: file.path,
+          snapshot: await this.readSnapshot(file, file.path, settings)
+        }))
+      );
+      for (const entry of results) {
+        if (entry.snapshot) staged.set(entry.path, entry.snapshot);
+      }
     }
     if (revision !== this.revision) throw new Error("Sources changed during index rebuild; retry required");
     for (const path of this.fileStats.keys()) if (!staged.has(path)) this.taskIdentityService.removeFile(path);
@@ -898,6 +1087,11 @@ var FileClient = class {
   isEnabled(settings) {
     return settings.isSaveToFileEnabled;
   }
+  getTargetKey(settings) {
+    const path = (0, import_obsidian.normalizePath)(settings.savePath);
+    const fname = settings.filename || "obsidian.ics";
+    return path === "/" ? fname : `${path}/${fname}`;
+  }
   async save(calendar, settings) {
     const { savePath, filename } = settings;
     const path = (0, import_obsidian.normalizePath)(savePath);
@@ -924,6 +1118,10 @@ var GistClient = class {
   }
   isEnabled(settings) {
     return settings.isSaveToGistEnabled;
+  }
+  getTargetKey(settings) {
+    const fname = settings.filename || "obsidian.ics";
+    return `${settings.githubGistId}:${fname}`;
   }
   async save(calendarContent, settings) {
     const { githubPersonalAccessToken, githubGistId, filename } = settings;
@@ -969,108 +1167,137 @@ var GistClient = class {
   }
 };
 
-// src/version.ts
-var PLUGIN_VERSION = "2.2.0";
-
-// src/Service/ICalBuilder.ts
-var ICalBuilder = class {
-  constructor() {
-    __publicField(this, "lines", []);
-    __publicField(this, "encoder", new TextEncoder());
-    this.lines.push("BEGIN:VCALENDAR");
-    this.lines.push("VERSION:2.0");
-    this.lines.push(`PRODID:-//liuh886//obsidian-ical-plugin-pro v${PLUGIN_VERSION}//EN`);
-    this.lines.push("CALSCALE:GREGORIAN");
-  }
-  setCalendarName(name) {
-    this.addProperty("X-WR-CALNAME", name);
-    this.addProperty("NAME", name);
-    return this;
-  }
-  setTimezone(tz) {
-    this.lines.push(`X-WR-TIMEZONE:${tz}`);
-    return this;
-  }
-  setLastUpdated(date) {
-    const formattedDate = date.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-    this.lines.push(`X-WR-DATE:${formattedDate}`);
-    this.addProperty("X-WR-CALDESC", `Last updated at ${date.toLocaleString()}`);
-    return this;
-  }
-  setRefreshInterval(minutes) {
-    this.lines.push(`X-PUBLISHED-TTL:PT${minutes}M`);
-    this.lines.push(`REFRESH-INTERVAL;VALUE=DURATION:PT${minutes}M`);
-    return this;
-  }
-  addProperty(key, value) {
-    this.lines.push(`${key}:${this.escapeText(value)}`);
-    return this;
-  }
-  beginEvent() {
-    this.lines.push("BEGIN:VEVENT");
-    return this;
-  }
-  endEvent() {
-    this.lines.push("END:VEVENT");
-    return this;
-  }
-  beginToDo() {
-    this.lines.push("BEGIN:VTODO");
-    return this;
-  }
-  endToDo() {
-    this.lines.push("END:VTODO");
-    return this;
-  }
-  addAlarm(minutesBefore, summary) {
-    this.lines.push("BEGIN:VALARM");
-    this.lines.push("ACTION:DISPLAY");
-    this.lines.push(`DESCRIPTION:${this.escapeText(summary)}`);
-    this.lines.push(`TRIGGER:-PT${minutesBefore}M`);
-    this.lines.push("END:VALARM");
-    return this;
-  }
-  addEventProperty(key, value, escape = true) {
-    const escapedValue = escape ? this.escapeText(value) : value;
-    this.lines.push(`${key}:${escapedValue}`);
-    return this;
-  }
-  build() {
-    this.lines.push("END:VCALENDAR");
-    return this.lines.map((line) => this.foldLine(line)).join("\r\n") + "\r\n";
-  }
-  escapeText(text) {
-    if (!text) return "";
-    return text.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n").replace(/\r/g, "");
-  }
-  foldLine(line) {
-    if (this.encoder.encode(line).length <= 75) {
-      return line;
+// src/Service/VTimezoneBuilder.ts
+function getOffsetMinutes(utcMs, timeZone) {
+  const dtf = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  });
+  const parts = dtf.formatToParts(new Date(utcMs));
+  const map = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      map[part.type] = Number(part.value);
     }
-    const segments = [];
-    let currentSegment = "";
-    for (const character of line) {
-      const nextSegment = currentSegment + character;
-      const prefixBytes = segments.length === 0 ? 0 : 1;
-      if (this.encoder.encode(nextSegment).length + prefixBytes > 75) {
-        segments.push(currentSegment);
-        currentSegment = character;
-        continue;
-      }
-      currentSegment = nextSegment;
-    }
-    if (currentSegment.length > 0) {
-      segments.push(currentSegment);
-    }
-    return segments.map((segment, index) => index === 0 ? segment : ` ${segment}`).join("\r\n");
   }
-};
+  const hour = map.hour === 24 ? 0 : map.hour;
+  const wallAsUtc = Date.UTC(map.year, map.month - 1, map.day, hour, map.minute, map.second);
+  return Math.round((wallAsUtc - utcMs) / 6e4);
+}
+function getTzName(utcMs, timeZone) {
+  var _a;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "short"
+    }).formatToParts(new Date(utcMs));
+    const name = (_a = parts.find((part) => part.type === "timeZoneName")) == null ? void 0 : _a.value;
+    return name || timeZone;
+  } catch (e) {
+    return timeZone;
+  }
+}
+function formatOffset(offsetMinutes) {
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const abs = Math.abs(offsetMinutes);
+  const hours = String(Math.floor(abs / 60)).padStart(2, "0");
+  const minutes = String(abs % 60).padStart(2, "0");
+  return `${sign}${hours}${minutes}`;
+}
+function formatLocalDateTime(utcMs, offsetMinutes) {
+  const d = new Date(utcMs + offsetMinutes * 6e4);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const h = String(d.getUTCHours()).padStart(2, "0");
+  const min = String(d.getUTCMinutes()).padStart(2, "0");
+  const s = String(d.getUTCSeconds()).padStart(2, "0");
+  return `${y}${m}${day}T${h}${min}${s}`;
+}
+function findTransitionMinute(lo, hi, fromOffset, timeZone) {
+  let low = lo;
+  let high = hi;
+  while (high - low > 6e4) {
+    const mid = Math.floor((low + high) / 2 / 6e4) * 6e4;
+    if (getOffsetMinutes(mid, timeZone) === fromOffset) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return high;
+}
+function buildVTimezoneLines(timeZone, referenceYear) {
+  const janOffset = getOffsetMinutes(Date.UTC(referenceYear, 0, 1, 12, 0, 0), timeZone);
+  const startMs = Date.UTC(referenceYear - 1, 0, 1, 0, 0, 0);
+  const endMs = Date.UTC(referenceYear + 2, 0, 1, 0, 0, 0);
+  const stepMs = 15 * 24 * 36e5;
+  const transitions = [];
+  const offsets = /* @__PURE__ */ new Set([janOffset]);
+  let prevMs = startMs;
+  let prevOffset = getOffsetMinutes(prevMs, timeZone);
+  offsets.add(prevOffset);
+  for (let cursor = startMs + stepMs; cursor <= endMs; cursor += stepMs) {
+    const curOffset = getOffsetMinutes(cursor, timeZone);
+    if (curOffset !== prevOffset) {
+      const exactMs = findTransitionMinute(prevMs, cursor, prevOffset, timeZone);
+      offsets.add(curOffset);
+      transitions.push({
+        utcMs: exactMs,
+        fromOffset: prevOffset,
+        toOffset: curOffset,
+        name: getTzName(exactMs + 6e4, timeZone),
+        isDaylight: curOffset > prevOffset
+      });
+    }
+    prevMs = cursor;
+    prevOffset = curOffset;
+  }
+  const lines = [
+    "BEGIN:VTIMEZONE",
+    `TZID:${timeZone}`
+  ];
+  if (offsets.size === 1 || transitions.length === 0) {
+    const formatted = formatOffset(janOffset);
+    lines.push(
+      "BEGIN:STANDARD",
+      "DTSTART:19700101T000000",
+      `TZOFFSETFROM:${formatted}`,
+      `TZOFFSETTO:${formatted}`,
+      `TZNAME:${getTzName(Date.UTC(referenceYear, 0, 1, 12, 0, 0), timeZone)}`,
+      "END:STANDARD"
+    );
+  } else {
+    const standardOffset = Math.min(...offsets);
+    for (const tr of transitions) {
+      const isDst = tr.toOffset > standardOffset;
+      const kind = isDst ? "DAYLIGHT" : "STANDARD";
+      lines.push(
+        `BEGIN:${kind}`,
+        `DTSTART:${formatLocalDateTime(tr.utcMs, tr.fromOffset)}`,
+        `TZOFFSETFROM:${formatOffset(tr.fromOffset)}`,
+        `TZOFFSETTO:${formatOffset(tr.toOffset)}`,
+        `TZNAME:${tr.name}`,
+        `END:${kind}`
+      );
+    }
+  }
+  lines.push("END:VTIMEZONE");
+  return lines;
+}
 
 // src/Service/IcalService.ts
 var IcalService = class {
   getCalendar(tasks, settings) {
     const builder = new ICalBuilder();
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    let timezoneYear = null;
     builder.setCalendarName("Obsidian Calendar").setTimezone(timezone).setLastUpdated(/* @__PURE__ */ new Date()).setRefreshInterval(settings.periodicSaveInterval || 15);
     const includeEvents = settings.includeEventsOrTodos === "EventsAndTodos" || settings.includeEventsOrTodos === "EventsOnly";
     const includeTodos = settings.includeEventsOrTodos === "EventsAndTodos" || settings.includeEventsOrTodos === "TodosOnly";
@@ -1085,11 +1312,14 @@ var IcalService = class {
     const promoteUntimed = settings.datedTasksAsAllDayEvents && settings.includeEventsOrTodos === "EventsAndTodos";
     if (includeEvents) {
       const eventTasks = settings.includeEventsOrTodos === "EventsAndTodos" ? promoteUntimed ? [...timedTasks, ...untimedTasks] : timedTasks : datedTasks;
-      this.addEventsToBuilder(eventTasks, settings, builder, timezone);
+      timezoneYear = this.addEventsToBuilder(eventTasks, settings, builder, timezone);
     }
     if (includeTodos) {
       const todoTasks = settings.includeEventsOrTodos === "EventsAndTodos" ? promoteUntimed ? floatingTasks : [...untimedTasks, ...floatingTasks] : settings.isOnlyTasksWithoutDatesAreTodos ? floatingTasks : exportableTasks;
       this.addToDosToBuilder(todoTasks, settings, builder);
+    }
+    if (timezoneYear !== null) {
+      builder.setVTimezone(buildVTimezoneLines(timezone, timezoneYear));
     }
     return builder.build();
   }
@@ -1103,21 +1333,31 @@ var IcalService = class {
     };
   }
   addEventsToBuilder(tasks, settings, builder, timezone) {
+    let timezoneYear = null;
     tasks.forEach((task) => {
-      this.addEventToBuilder(task, null, "", settings, builder, timezone);
+      const usedYear = this.addEventToBuilder(task, null, "", settings, builder, timezone);
+      if (usedYear !== null && (timezoneYear === null || usedYear < timezoneYear)) {
+        timezoneYear = usedYear;
+      }
     });
+    return timezoneYear;
   }
   addEventToBuilder(task, dateStr, prependSummary, settings, builder, timezone) {
     var _a;
+    let timezoneYear = null;
     if (dateStr === null) {
       for (const name of this.getEventDateNames(task, settings)) {
         const multiple = settings.howToProcessMultipleDates === "CreateMultipleEvents";
         const prefix = multiple ? (_a = { Start: "\u{1F6EB} ", Scheduled: "\u23F3 ", Due: "\u{1F4C5} " }[name]) != null ? _a : "" : prependSummary;
-        this.processSingleEvent(task, name, prefix, settings, builder, timezone);
+        const usedYear = this.processSingleEvent(task, name, prefix, settings, builder, timezone);
+        if (usedYear !== null && (timezoneYear === null || usedYear < timezoneYear)) {
+          timezoneYear = usedYear;
+        }
       }
     } else {
-      this.renderEvent(task, dateStr, true, prependSummary, settings, builder, timezone);
+      timezoneYear = this.renderEvent(task, dateStr, true, prependSummary, settings, builder, timezone);
     }
+    return timezoneYear;
   }
   getEventDateNames(task, settings) {
     const names = settings.howToProcessMultipleDates === "PreferStartDate" ? ["Start", "Due", "Scheduled"] : ["Due", "Start", "Scheduled"];
@@ -1126,11 +1366,11 @@ var IcalService = class {
   }
   processSingleEvent(task, dateName, prepend, settings, builder, timezone) {
     const rawDate = task.getRawDate(dateName);
-    if (!rawDate) return;
+    if (!rawDate) return null;
     const hasTime = task.explicitTime || rawDate.getHours() !== 0 || rawDate.getMinutes() !== 0;
     const format = hasTime ? "YYYYMMDD[T]HHmmss" : "YYYYMMDD";
     const dateStr = task.getDate(dateName, format);
-    this.renderEvent(task, dateStr, hasTime, prepend, settings, builder, timezone, dateName);
+    return this.renderEvent(task, dateStr, hasTime, prepend, settings, builder, timezone, dateName);
   }
   renderEvent(task, dateValue, hasTime, prepend, settings, builder, timezone, dateName = "Due") {
     var _a;
@@ -1138,34 +1378,49 @@ var IcalService = class {
     const multiple = settings.howToProcessMultipleDates === "CreateMultipleEvents" && this.getEventDateNames(task, settings).length > 1;
     builder.addEventProperty("UID", multiple ? `${task.getId()}:${dateName}` : task.getId(), false);
     builder.addEventProperty("DTSTAMP", this.getUtcTimestamp(), false);
-    const dateKey = hasTime ? `DTSTART;TZID=${timezone}` : "DTSTART;VALUE=DATE";
-    builder.addEventProperty(dateKey, dateValue, false);
+    const rawDate = task.getRawDate(dateName);
+    const rrule = task.getRecurrenceRule();
+    const useTzid = hasTime && Boolean(rrule) && rawDate !== null;
+    let timezoneYear = null;
+    if (!hasTime) {
+      builder.addEventProperty("DTSTART;VALUE=DATE", dateValue, false);
+    } else if (useTzid && rawDate) {
+      builder.addEventProperty(`DTSTART;TZID=${timezone}`, dateValue, false);
+      timezoneYear = rawDate.getFullYear();
+    } else if (rawDate) {
+      builder.addEventProperty("DTSTART", this.formatUtcDateTime(rawDate), false);
+    } else {
+      builder.addEventProperty(`DTSTART;TZID=${timezone}`, dateValue, false);
+    }
     builder.addEventProperty("SUMMARY", this.getSummary(task, prepend));
     if (task.getPriority() !== null) builder.addEventProperty("PRIORITY", String(task.getPriority()), false);
-    const rrule = task.getRecurrenceRule();
     if (rrule) builder.addEventProperty("RRULE", rrule, false);
-    if (task.getCategories().length > 0) builder.addEventProperty("CATEGORIES", task.getCategories().join(","), false);
+    builder.addCategories(task.getCategories());
     if (task.status === "Cancelled" /* Cancelled */) builder.addEventProperty("STATUS", "CANCELLED", false);
     const description = this.getDescription(task, settings);
     if (description) builder.addEventProperty("DESCRIPTION", description);
     if (this.shouldIncludeLocation(settings)) builder.addEventProperty("LOCATION", task.getLocation());
-    const duration = (_a = task.getDurationMinutes()) != null ? _a : 45;
+    const duration = (_a = task.getDurationMinutes()) != null ? _a : settings.defaultEventDurationMinutes;
     if (hasTime && duration) {
-      const endDate = this.addMinutes(task.getRawDate(dateName), duration);
-      if (endDate) builder.addEventProperty(`DTEND;TZID=${timezone}`, this.formatDateTime(endDate), false);
-    }
-    if (!hasTime) {
-      const endDate = task.getRawDate(dateName);
+      const endDate = this.addMinutes(rawDate, duration);
       if (endDate) {
-        const nextDay = new Date(endDate);
-        nextDay.setDate(nextDay.getDate() + 1);
-        builder.addEventProperty("DTEND;VALUE=DATE", this.formatDateTime(nextDay).slice(0, 8), false);
+        if (useTzid) {
+          builder.addEventProperty(`DTEND;TZID=${timezone}`, this.formatDateTime(endDate), false);
+        } else {
+          builder.addEventProperty("DTEND", this.formatUtcDateTime(endDate), false);
+        }
       }
+    }
+    if (!hasTime && rawDate) {
+      const nextDay = new Date(rawDate);
+      nextDay.setDate(nextDay.getDate() + 1);
+      builder.addEventProperty("DTEND;VALUE=DATE", this.formatDateTime(nextDay).slice(0, 8), false);
     }
     if (settings.enableAlarms && task.alarmOffset !== null) {
       builder.addAlarm(task.alarmOffset, this.getSummary(task));
     }
     builder.endEvent();
+    return timezoneYear;
   }
   addToDosToBuilder(tasks, settings, builder) {
     tasks.forEach((task) => {
@@ -1175,17 +1430,22 @@ var IcalService = class {
       if (task.getPriority() !== null) builder.addEventProperty("PRIORITY", String(task.getPriority()), false);
       const rrule = task.getRecurrenceRule();
       if (rrule) builder.addEventProperty("RRULE", rrule, false);
-      if (task.getCategories().length > 0) builder.addEventProperty("CATEGORIES", task.getCategories().join(","), false);
+      builder.addCategories(task.getCategories());
       const status = this.getTodoStatus(task);
       if (status) builder.addEventProperty("STATUS", status, false);
+      const percentComplete = this.getPercentComplete(task);
+      if (percentComplete !== null) builder.addEventProperty("PERCENT-COMPLETE", String(percentComplete), false);
       if (task.hasAnyDate()) {
         builder.addEventProperty("DTSTAMP", this.getUtcTimestamp(), false);
         if (task.hasA("Due")) {
           const hasTime = task.hasTimedDate();
-          const format = hasTime ? "YYYYMMDD[T]HHmmss" : "YYYYMMDD";
-          const dateValue = task.getDate("Due", format);
-          const dateKey = hasTime ? "DUE" : "DUE;VALUE=DATE";
-          builder.addEventProperty(dateKey, dateValue, false);
+          const rawDue = task.getRawDate("Due");
+          if (hasTime && rawDue) {
+            builder.addEventProperty("DUE", this.formatUtcDateTime(rawDue), false);
+          } else {
+            const dateValue = task.getDate("Due", "YYYYMMDD");
+            builder.addEventProperty("DUE;VALUE=DATE", dateValue, false);
+          }
         }
       }
       const completedAt = task.getCompletedAt();
@@ -1195,6 +1455,9 @@ var IcalService = class {
       const description = this.getDescription(task, settings);
       if (description) builder.addEventProperty("DESCRIPTION", description);
       if (this.shouldIncludeLocation(settings)) builder.addEventProperty("LOCATION", task.getLocation());
+      if (settings.enableAlarms && task.alarmOffset !== null) {
+        builder.addAlarm(task.alarmOffset, this.getSummary(task));
+      }
       builder.endToDo();
     });
   }
@@ -1301,6 +1564,20 @@ var IcalService = class {
       case "Todo" /* Todo */:
       case "Important" /* Important */:
         return "NEEDS-ACTION";
+      default:
+        return null;
+    }
+  }
+  getPercentComplete(task) {
+    switch (task.status) {
+      case "Done" /* Done */:
+        return 100;
+      case "InProgress" /* InProgress */:
+        return 50;
+      case "Todo" /* Todo */:
+      case "Important" /* Important */:
+        return 0;
+      case "Cancelled" /* Cancelled */:
       default:
         return null;
     }
@@ -2039,7 +2316,7 @@ function renderStatusCardContent(ctx, statusCard, outerContainer) {
       syncBtn.setText("Syncing...");
       syncBtn.removeClass("ical-sync-success", "ical-sync-fail");
       try {
-        await plugin.saveCalendar();
+        await plugin.saveCalendar({ force: true });
         syncBtn.setText("Synced!");
         syncBtn.addClass("ical-sync-success");
       } catch (e) {
@@ -2454,6 +2731,11 @@ function renderDateSettings(ctx, containerEl) {
       }
     });
   });
+  new import_obsidian4.Setting(body).setName("Default event duration").setDesc("Duration in minutes for timed events without an explicit end time.").addSlider(
+    (slider) => slider.setLimits(5, 240, 5).setDynamicTooltip().setValue(plugin.settings.defaultEventDurationMinutes).onChange((value) => {
+      runAsync(() => plugin.updateSettings({ defaultEventDurationMinutes: value }));
+    })
+  );
   const alarmSetting = new import_obsidian4.Setting(body).setName("Enable native notifications").setDesc("Include alerts in your calendar app. Use the alarm emoji with a minute offset to set a custom reminder.").addToggle(
     (toggle) => toggle.setValue(plugin.settings.enableAlarms).onChange((value) => {
       runAsync(() => plugin.updateSettings({ enableAlarms: value }));
@@ -2798,6 +3080,7 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
     __publicField(this, "changeSyncId", null);
     __publicField(this, "activeSync", null);
     __publicField(this, "syncAgain", false);
+    __publicField(this, "syncForce", false);
     __publicField(this, "activeIndexFlush", null);
     __publicField(this, "fileFlushFailures", 0);
     __publicField(this, "indexChanged", false);
@@ -2929,11 +3212,14 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
     this.scheduleSettingsSave();
     if (before !== this.indexFingerprint()) this.scheduleChangeSync();
   }
-  async saveCalendar() {
+  async saveCalendar(options = {}) {
     if (this.stopped) return;
     if (this.changeSyncId !== null) {
       window.clearTimeout(this.changeSyncId);
       this.changeSyncId = null;
+    }
+    if (options.force) {
+      this.syncForce = true;
     }
     if (this.activeSync) {
       this.syncAgain = true;
@@ -2941,8 +3227,10 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
     }
     this.activeSync = (async () => {
       do {
+        const force = this.syncForce;
         this.syncAgain = false;
-        await this.performCalendarSync();
+        this.syncForce = false;
+        await this.performCalendarSync(force);
       } while (this.syncAgain);
     })();
     try {
@@ -2951,7 +3239,8 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
       this.activeSync = null;
     }
   }
-  async performCalendarSync() {
+  async performCalendarSync(force = false) {
+    var _a, _b;
     const timestamp = /* @__PURE__ */ new Date();
     try {
       if (!this.indexReady || this.activeRebuild) await this.rebuildIndex();
@@ -2969,11 +3258,14 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
       const result = await this.syncService.sync(
         this.taskIndexService.getAllTasks(),
         this.taskIndexService.getIndexStats(),
-        this.settings
+        this.settings,
+        { force }
       );
+      const skippedCount = (_b = (_a = result.skippedDestinations) == null ? void 0 : _a.length) != null ? _b : 0;
+      const allSkipped = skippedCount > 0 && skippedCount === result.destinations.length;
       this.lastSyncStatus = "Success";
       this.lastSyncTime = timestamp.toLocaleTimeString();
-      this.lastSyncMessage = `Synced ${result.preview.exportedTaskCount} tasks to ${result.destinations.join(", ")}`;
+      this.lastSyncMessage = allSkipped ? `No changes (${result.preview.exportedTaskCount} tasks already up to date)` : `Synced ${result.preview.exportedTaskCount} tasks to ${result.destinations.join(", ")}`;
       this.recordSyncHistory({
         status: "success",
         timestamp: timestamp.toISOString(),
@@ -3070,7 +3362,7 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
   async runSyncWithNotice(startMessage, successMessage) {
     new import_obsidian9.Notice(startMessage);
     try {
-      await this.saveCalendar();
+      await this.saveCalendar({ force: true });
       new import_obsidian9.Notice(successMessage);
     } catch (e) {
       new import_obsidian9.Notice(`iCal Pro: sync failed. ${this.lastSyncMessage}`);
@@ -3137,8 +3429,11 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
           throw error;
         }
       }
-      this.indexChanged || (this.indexChanged = before !== this.indexFingerprint());
-      await this.saveSettings();
+      const changed = before !== this.indexFingerprint();
+      this.indexChanged || (this.indexChanged = changed);
+      if (changed || this.taskIdentityService.isDirty()) {
+        await this.saveSettings();
+      }
     }
     this.fileFlushFailures = 0;
     if (this.indexChanged) {
@@ -3169,6 +3464,7 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
   async saveSettings() {
     if (this.stopped) return;
     await this.settingsStore.save(this.settings, this.taskIndexService.getTaskIdentityState(), this.syncHistory);
+    this.taskIdentityService.markClean();
     logger(this.settings.isDebug);
   }
   recordSyncHistory(entry) {
