@@ -52,7 +52,7 @@ export function renderDateSettings(ctx: SectionContext, containerEl: HTMLElement
 
 	new Setting(body)
 		.setName("Show dated tasks as all-day events")
-		.setDesc("Export date-only tasks as all-day events instead of to-dos. Recommended for Google Calendar users because Google Calendar does not display VTODO.")
+		.setDesc("Export date-only tasks as all-day events instead of to-dos. Helpful when subscribing from calendars that hide to-do items.")
 		.addToggle((toggle) =>
 			toggle.setValue(plugin.settings.datedTasksAsAllDayEvents).onChange((value) => {
 				runAsync(async () => {

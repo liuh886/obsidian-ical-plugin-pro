@@ -9,7 +9,7 @@ export function renderFilteringSettings(ctx: SectionContext, containerEl: HTMLEl
 
 	const globalFilter = new Setting(body)
 		.setName("Respect tasks global filter")
-		.setDesc("Only treat checkboxes as tasks if they contain one of these tags. Matches the Obsidian Tasks plugin global filter.")
+		.setDesc("Only treat checkboxes as tasks if they contain one of these tags. Matches the Obsidian tasks plugin global filter.")
 		.addToggle((toggle) =>
 			toggle.setValue(plugin.settings.respectGlobalTaskFilter).onChange((value) => {
 				runAsync(() => plugin.updateSettings({ respectGlobalTaskFilter: value }, { rebuildIndex: true }));
@@ -17,7 +17,7 @@ export function renderFilteringSettings(ctx: SectionContext, containerEl: HTMLEl
 			}),
 		)
 		.addText((text) =>
-			text.setPlaceholder("#task").setValue(plugin.settings.globalTaskFilterTags).onChange((value) => {
+			text.setPlaceholder("Example: #task").setValue(plugin.settings.globalTaskFilterTags).onChange((value) => {
 				scheduleUpdate("globalTaskFilterTags", () =>
 					plugin.updateSettings(
 						{ globalTaskFilterTags: value || "#task" },
@@ -75,7 +75,7 @@ export function renderFilteringSettings(ctx: SectionContext, containerEl: HTMLEl
 
 	const tagInclude = new Setting(body)
 		.setName("Tag inclusion filter")
-		.setDesc("Only sync tasks that have one of these tags. Use # prefix, separate with spaces (e.g. #work #sync).")
+		.setDesc("Only sync tasks with one of these tags. Use # prefixes separated by spaces, such as #work #sync.")
 		.addToggle((toggle) =>
 			toggle.setValue(plugin.settings.isIncludeTasksWithTags).onChange((value) => {
 				runAsync(() => plugin.updateSettings(
@@ -86,7 +86,7 @@ export function renderFilteringSettings(ctx: SectionContext, containerEl: HTMLEl
 			}),
 		)
 		.addText((text) =>
-			text.setPlaceholder("#work #sync").setValue(plugin.settings.includeTasksWithTags).onChange((value) => {
+			text.setPlaceholder("Example: #work #sync").setValue(plugin.settings.includeTasksWithTags).onChange((value) => {
 				scheduleUpdate("includeTasksWithTags", () =>
 					plugin.updateSettings(
 						{ includeTasksWithTags: value },
@@ -100,7 +100,7 @@ export function renderFilteringSettings(ctx: SectionContext, containerEl: HTMLEl
 
 	const tagExclude = new Setting(body)
 		.setName("Tag exclusion filter")
-		.setDesc("Skip tasks that have any of these tags. Use # prefix (e.g. #private #draft).")
+		.setDesc("Skip tasks with any of these tags. Use # prefixes separated by spaces, such as #private #draft.")
 		.addToggle((toggle) =>
 			toggle.setValue(plugin.settings.isExcludeTasksWithTags).onChange((value) => {
 				runAsync(() => plugin.updateSettings(
@@ -111,7 +111,7 @@ export function renderFilteringSettings(ctx: SectionContext, containerEl: HTMLEl
 			}),
 		)
 		.addText((text) =>
-			text.setPlaceholder("#private").setValue(plugin.settings.excludeTasksWithTags).onChange((value) => {
+			text.setPlaceholder("Example: #private").setValue(plugin.settings.excludeTasksWithTags).onChange((value) => {
 				scheduleUpdate("excludeTasksWithTags", () =>
 					plugin.updateSettings(
 						{ excludeTasksWithTags: value },

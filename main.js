@@ -2433,7 +2433,7 @@ function renderDateSettings(ctx, containerEl) {
       }
     });
   });
-  new import_obsidian4.Setting(body).setName("Show dated tasks as all-day events").setDesc("Export date-only tasks as all-day events instead of to-dos. Recommended for Google Calendar users because Google Calendar does not display VTODO.").addToggle(
+  new import_obsidian4.Setting(body).setName("Show dated tasks as all-day events").setDesc("Export date-only tasks as all-day events instead of to-dos. Helpful when subscribing from calendars that hide to-do items.").addToggle(
     (toggle) => toggle.setValue(plugin.settings.datedTasksAsAllDayEvents).onChange((value) => {
       runAsync(async () => {
         await plugin.updateSettings({ datedTasksAsAllDayEvents: value });
@@ -2473,13 +2473,13 @@ function renderFilteringSettings(ctx, containerEl) {
   const { plugin, scheduleUpdate, runAsync, addSection } = ctx;
   const sectionEl = addSection(containerEl, "filtering", "filter", "Content and filters");
   const body = sectionEl.createDiv({ cls: "ical-pro-section-body" });
-  const globalFilter = new import_obsidian4.Setting(body).setName("Respect tasks global filter").setDesc("Only treat checkboxes as tasks if they contain one of these tags. Matches the Obsidian Tasks plugin global filter.").addToggle(
+  const globalFilter = new import_obsidian4.Setting(body).setName("Respect tasks global filter").setDesc("Only treat checkboxes as tasks if they contain one of these tags. Matches the Obsidian tasks plugin global filter.").addToggle(
     (toggle) => toggle.setValue(plugin.settings.respectGlobalTaskFilter).onChange((value) => {
       runAsync(() => plugin.updateSettings({ respectGlobalTaskFilter: value }, { rebuildIndex: true }));
       globalFilter.settingEl.classList.toggle("is-off", !value);
     })
   ).addText(
-    (text) => text.setPlaceholder("#task").setValue(plugin.settings.globalTaskFilterTags).onChange((value) => {
+    (text) => text.setPlaceholder("Example: #task").setValue(plugin.settings.globalTaskFilterTags).onChange((value) => {
       scheduleUpdate(
         "globalTaskFilterTags",
         () => plugin.updateSettings(
@@ -2527,7 +2527,7 @@ function renderFilteringSettings(ctx, containerEl) {
   );
   if (!plugin.settings.isExcludeCategoriesEnabled) catExclude.settingEl.classList.add("is-off");
   catExclude.settingEl.classList.add("ical-filter-row");
-  const tagInclude = new import_obsidian4.Setting(body).setName("Tag inclusion filter").setDesc("Only sync tasks that have one of these tags. Use # prefix, separate with spaces (e.g. #work #sync).").addToggle(
+  const tagInclude = new import_obsidian4.Setting(body).setName("Tag inclusion filter").setDesc("Only sync tasks with one of these tags. Use # prefixes separated by spaces, such as #work #sync.").addToggle(
     (toggle) => toggle.setValue(plugin.settings.isIncludeTasksWithTags).onChange((value) => {
       runAsync(() => plugin.updateSettings(
         { isIncludeTasksWithTags: value },
@@ -2536,7 +2536,7 @@ function renderFilteringSettings(ctx, containerEl) {
       tagInclude.settingEl.classList.toggle("is-off", !value);
     })
   ).addText(
-    (text) => text.setPlaceholder("#work #sync").setValue(plugin.settings.includeTasksWithTags).onChange((value) => {
+    (text) => text.setPlaceholder("Example: #work #sync").setValue(plugin.settings.includeTasksWithTags).onChange((value) => {
       scheduleUpdate(
         "includeTasksWithTags",
         () => plugin.updateSettings(
@@ -2548,7 +2548,7 @@ function renderFilteringSettings(ctx, containerEl) {
   );
   if (!plugin.settings.isIncludeTasksWithTags) tagInclude.settingEl.classList.add("is-off");
   tagInclude.settingEl.classList.add("ical-filter-row");
-  const tagExclude = new import_obsidian4.Setting(body).setName("Tag exclusion filter").setDesc("Skip tasks that have any of these tags. Use # prefix (e.g. #private #draft).").addToggle(
+  const tagExclude = new import_obsidian4.Setting(body).setName("Tag exclusion filter").setDesc("Skip tasks with any of these tags. Use # prefixes separated by spaces, such as #private #draft.").addToggle(
     (toggle) => toggle.setValue(plugin.settings.isExcludeTasksWithTags).onChange((value) => {
       runAsync(() => plugin.updateSettings(
         { isExcludeTasksWithTags: value },
@@ -2557,7 +2557,7 @@ function renderFilteringSettings(ctx, containerEl) {
       tagExclude.settingEl.classList.toggle("is-off", !value);
     })
   ).addText(
-    (text) => text.setPlaceholder("#private").setValue(plugin.settings.excludeTasksWithTags).onChange((value) => {
+    (text) => text.setPlaceholder("Example: #private").setValue(plugin.settings.excludeTasksWithTags).onChange((value) => {
       scheduleUpdate(
         "excludeTasksWithTags",
         () => plugin.updateSettings(
@@ -2631,7 +2631,7 @@ function renderAdvancedSettings(ctx, containerEl) {
     text: "These settings were previously only accessible by editing data.json manually.",
     cls: "setting-item-description ical-pro-hint"
   });
-  new import_obsidian4.Setting(body).setName("Dateless tasks as todos").setDesc("When using 'Todo items only' mode, only tasks without any date are exported as VTODO. When off, all tasks (including dated) become VTODO. This setting has no effect in 'Events and todo items' mode.").addToggle(
+  new import_obsidian4.Setting(body).setName("Dateless tasks as todos").setDesc("In todo-only mode, export only dateless tasks as to-do items. Turn off to include dated tasks too. Ignored in events-and-todos mode.").addToggle(
     (toggle) => toggle.setValue(plugin.settings.isOnlyTasksWithoutDatesAreTodos).onChange((value) => {
       runAsync(() => plugin.updateSettings({ isOnlyTasksWithoutDatesAreTodos: value }));
     })

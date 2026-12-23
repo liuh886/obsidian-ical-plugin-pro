@@ -12,6 +12,10 @@ export default [
     files: ["src/**/*.ts"],
     languageOptions: {
       parser: tsParser,
+      parserOptions: {
+        project: "./tsconfig.json",
+        tsconfigRootDir: import.meta.dirname,
+      },
       globals: {
         ...globals.browser,
         ...globals.node,
@@ -25,6 +29,10 @@ export default [
     rules: {
       ...tsPlugin.configs.recommended.rules,
       ...obsidianmd.configs.recommended.rules,
+      "@typescript-eslint/no-base-to-string": "error",
+      "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: true }],
+      "@typescript-eslint/no-floating-promises": "error",
+      "obsidianmd/ui/sentence-case": ["error", { allowAutoFix: false }],
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
