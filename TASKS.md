@@ -25,10 +25,10 @@ This file tracks forward-looking work only. Historical re-architecture tasks hav
 - [x] Deepen alarm support (VALARM): Parsed from `⏰` and emitted in `.ics` for both Events and To-Dos.
 - [x] Extend task metadata mapping: Map `⏫`, `🔼`, `🔽` to RFC `PRIORITY` (1, 5, 9).
 - [x] Support Recurrence Rules (RRULE): Convert `🔁 every...` into native iCal recurrence.
-- [ ] Map completion progress (PERCENT-COMPLETE) for tasks where calendar clients support it (e.g., Apple Reminders).
+- [x] Map completion progress (PERCENT-COMPLETE) for tasks where calendar clients support it (e.g., Apple Reminders).
 
 ## P3: Open Source Excellence
-- [ ] Keep README, README_zh, DESIGN, and smoke tests synchronized whenever product behavior changes.
+- [x] Keep README, README_zh, DESIGN, and smoke tests synchronized whenever product behavior changes.
 - [ ] Add fixture-based parser examples as contributor-facing documentation.
 - [x] Publish a lightweight release checklist for maintainers built around `npm run validate`.
 

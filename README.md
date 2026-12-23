@@ -34,10 +34,13 @@ iCal Pro intelligently categorizes tasks based on the presence of **Time**.
 | :--- | :--- | :--- |
 | **Event** (Timed) | `- [ ] 2026-04-01 13:00-14:00 Task` | `VEVENT` (Visible in Grid) |
 | **Event** (Timed) | `- [ ] 13:00-14:00 Task` | `VEVENT` in Day Planner mode |
+| **Structured Metadata** | `- [ ] Review [start:: 2026-04-01T15:00:00+08:00] [end:: 2026-04-01T15:45:00+08:00]` | `VEVENT` (exact instant; `[created::]` ignored) |
+| **Unresolved Capture** | `- [ ] Follow up [calendar:: unresolved]` | `VTODO` (suppresses date/time inference) |
 | **To-Do** (Dated) | `- [ ] 2026-04-01 Task` | `VTODO` (Sidebar/Reminders) |
 | **Priority** | `⏫ High` / `🔼 Medium` / `🔽 Low` | `PRIORITY: 1 / 5 / 9` |
-| **Alarms** | `⏰ 15` (15 minutes before) | `VALARM` |
-| **Recurrence**| `🔁 every weekday` | `RRULE` |
+| **Alarms** | `⏰ 15` (15 minutes before) | `VALARM` (Events & To-Dos) |
+| **Recurrence**| `🔁 every weekday` | `RRULE` (timed recurring events include `TZID` + `VTIMEZONE`) |
+| **Progress** | `- [/] Working` / `- [x] Done` | `PERCENT-COMPLETE: 50 / 100` (`VTODO`) |
 | **Description**| `the description under the line - [ ]` | Visible in schedule description |
 | **Day Planner Mode** | `# 2026-04-01` (Any Heading) | Inherited Date |
 
@@ -46,7 +49,9 @@ iCal Pro intelligently categorizes tasks based on the presence of **Time**.
 
 - **Multi-Source Rules**: Bind specific vault paths to distinct calendar categories.
 - **Granular Filtering**: Include/Exclude by global filters, tags, or categories.
-- **Task Fidelity**: Native support for **Priority** (`⏫🔼🔽`), **Recurrence** (`🔁`), and **Alarms** (`⏰`).
+- **Task Fidelity**: Native support for **Priority** (`⏫🔼🔽`), **Recurrence** (`🔁`), **Alarms** (`⏰` on Events & To-Dos), and `PERCENT-COMPLETE`.
+- **RFC 5545 Timezones**: Single timed events export as UTC `Z`; recurring timed events emit `TZID` paired with a generated `VTIMEZONE` block.
+- **Efficient Idempotent Sync**: Semantic fingerprinting skips unchanged destinations during automatic syncs; manual sync always forces an update. Default duration for timed events without an end time is configurable (default 45 min).
 - **Rich Context**: Full body capture from indented lists or blockquotes mapped to `DESCRIPTION`.
 - **Diagnostics**: Built-in sync preview, destination reports, and redacted debug bundles.
 
