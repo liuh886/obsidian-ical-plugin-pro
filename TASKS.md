@@ -199,8 +199,8 @@ Goal: protect the Markdown → iCalendar conversion quality with systematic test
 - [x] Cut `v2.3.0` release when ready: bump `package.json` / `package-lock.json`, run `version-bump.mjs` to sync `manifest.json` & `versions.json`, finalize `CHANGELOG.md`, run `npm run validate` + `npm run test:reviewbot`, tag, push, and publish GitHub Release.
 
 ### 5.6 Settings Panel Modern Frontend Design & UX Optimization
-- [ ] Redesign settings layout with clear visual hierarchy, modern card/spacing rhythm, and crisp typography strictly built on Obsidian CSS variables (full light/dark/community-theme and mobile responsiveness; all selectors scoped to `.ical-*`).
-- [ ] Refine progressive disclosure: smooth collapsible transitions, cleaner grouped controls, clear active/inactive destination cards, and uncluttered primary flow (keep Advanced/Diagnostics folded by default).
-- [ ] Upgrade interactive feedback: inline validation hints, live numeric readouts for sliders (interval, default duration, alarm offset, age threshold), real-time preview stats updates on toggle/rule changes, and accessible keyboard/focus states.
-- [ ] Add a clean, scannable diagnostics & sync status dashboard (compact badges, clear skipped vs uploaded status, one-click copy feedback).
-- [ ] Verify every UI string and callback continues to pass strict type-aware `obsidianmd/ui/sentence-case`, `no-misused-promises`, and `no-floating-promises` lint checks.
+- [x] Redesign settings layout with clear visual hierarchy, modern card/spacing rhythm, and crisp typography strictly built on Obsidian CSS variables (full light/dark/community-theme and mobile responsiveness; all selectors scoped to `.ical-*`).
+- [x] Refine progressive disclosure: smooth collapsible transitions, cleaner grouped controls, clear active/inactive destination cards, and uncluttered primary flow (keep Advanced/Diagnostics folded by default).
+- [x] Upgrade interactive feedback: inline validation hints, live numeric readouts for sliders (interval, default duration, alarm offset, age threshold), real-time preview stats updates on toggle/rule changes, and accessible keyboard/focus states.
+- [x] Add a clean, scannable diagnostics & sync status dashboard (compact badges, clear skipped vs uploaded status, one-click copy feedback).
+- [x] Verify every UI string and callback continues to pass strict type-aware `obsidianmd/ui/sentence-case`, `no-misused-promises`, and `no-floating-promises` lint checks.

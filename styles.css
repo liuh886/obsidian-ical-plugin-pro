@@ -1,350 +1,771 @@
-/* --- Header & Branding --- */
-.ical-pro-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    border-bottom: 1px solid var(--background-modifier-border);
-    margin-bottom: 20px;
-    padding-bottom: 10px;
+/* --- iCal Pro Settings Design System (strictly scoped to .ical-*) --- */
+
+.ical-pro-settings {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
 }
 
-.ical-pro-header h3 {
-    margin: 0;
-    color: var(--text-accent);
+/* --- Header --- */
+.ical-pro-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid var(--background-modifier-border);
 }
 
 .ical-pro-header-title {
-    flex: 1;
-    min-width: 0;
+	flex: 1;
+	min-width: 0;
+}
+
+.ical-pro-title-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.ical-pro-title-row .setting-item {
+	padding: 0;
+	border: none;
+}
+
+.ical-pro-title-row h3,
+.ical-pro-title-row .setting-item-name {
+	margin: 0;
+	font-size: 1.25em;
+	font-weight: 700;
+	color: var(--text-normal);
+}
+
+.ical-pro-version-pill {
+	font-size: 0.72em;
+	font-weight: 600;
+	font-family: var(--font-monospace);
+	color: var(--text-accent);
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 999px;
+	padding: 2px 8px;
+}
+
+.ical-pro-subtitle {
+	font-size: 0.85em;
+	color: var(--text-muted);
+	margin-top: 2px;
 }
 
 .ical-pro-author {
-    font-size: 0.85em;
-    opacity: 0.8;
+	font-size: 0.8em;
+	color: var(--text-muted);
+	white-space: nowrap;
+	padding-top: 4px;
 }
 
 .ical-pro-author a {
-    color: var(--text-accent);
-    text-decoration: none;
+	color: var(--text-accent);
+	text-decoration: none;
 }
 
 .ical-pro-author a:hover {
-    text-decoration: underline;
+	text-decoration: underline;
 }
 
-/* --- Status Card Grid --- */
-.ical-pro-status-card {
-    background-color: var(--background-secondary);
-    border: 1px solid var(--background-modifier-border);
-    border-left: 4px solid var(--text-accent);
-    border-radius: 6px;
-    padding: 16px;
-    margin-bottom: 30px;
-    box-shadow: 0 2px 8px var(--background-modifier-box-shadow);
-}
-
-.ical-pro-status-grid {
-    display: grid;
-    grid-template-columns: 1.5fr 1fr;
-    gap: 20px;
-}
-
-@media (max-width: 600px) {
-    .ical-pro-status-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.ical-pro-status-col {
-    display: flex;
-    flex-direction: column;
-}
-
-.ical-pro-card-title {
-    display: flex;
-    align-items: center;
-    font-weight: bold;
-    font-size: 0.9em;
-    margin-bottom: 8px;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-
-.ical-pro-card-title svg {
-    margin-right: 6px;
-    width: 14px;
-    height: 14px;
-}
-
-/* --- URL & Sync Info --- */
-.ical-url-container {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.ical-url-text {
-    display: block;
-    padding: 8px;
-    background-color: var(--background-primary);
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 4px;
-    font-family: var(--font-monospace);
-    font-size: 0.85em;
-    color: var(--text-accent);
-    word-break: break-all;
-}
-
-.ical-url-placeholder {
-    font-size: 0.85em;
-    color: var(--text-muted);
-    margin: 4px 0 0;
-}
-
-.ical-sync-info {
-    padding: 8px;
-    background-color: var(--background-primary);
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 4px;
-    height: 100%;
-}
-
-.ical-status-never-synced { color: var(--text-muted); }
-.ical-status-success { color: var(--text-success); font-weight: bold; }
-.ical-status-partial { color: var(--text-warning); font-weight: bold; }
-.ical-status-failed { color: var(--text-error); font-weight: bold; }
-
-.ical-sync-result {
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-    margin-bottom: 4px;
-}
-
-.ical-sync-time { font-size: 0.85em; opacity: 0.7; }
-.ical-sync-detail { font-size: 0.85em; opacity: 0.7; margin-top: 2px; }
-.ical-sync-issue { color: var(--text-warning); opacity: 1; }
-.ical-sync-sub { font-size: 0.8em; opacity: 0.5; padding-left: 12px; margin-top: 1px; }
-
-.ical-sync-preview {
-    margin-top: 6px;
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-}
-
-.ical-preview-count {
-    font-weight: bold;
-    font-size: 1.1em;
-}
-
-.ical-sync-divider {
-    border-top: 1px solid var(--background-modifier-border);
-    margin: 6px 0;
-}
-
-.ical-sync-dest {
-    font-size: 0.85em;
-    margin-top: 3px;
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-}
-
-.ical-dest-name {
-    font-weight: 500;
-    min-width: 80px;
-}
-
-.ical-dest-success { color: var(--text-success); }
-.ical-dest-partial { color: var(--text-warning); }
-.ical-dest-failed { color: var(--text-error); }
-.ical-sync-button {
-    margin-top: 12px;
-    width: 100%;
-}
-
-button.mod-cta.ical-sync-success {
-    color: var(--text-success);
-    border-color: var(--text-success);
-}
-
-button.mod-cta.ical-sync-fail {
-    color: var(--text-error);
-    border-color: var(--text-error);
-}
-
-/* --- Section Headers --- */
-.ical-pro-section-header {
-    display: flex;
-    align-items: center;
-    margin-top: 30px;
-    margin-bottom: 12px;
-    padding-bottom: 4px;
-    border-bottom: 1px solid var(--background-modifier-border);
-    cursor: pointer;
-    user-select: none;
-}
-
-.ical-pro-section-icon {
-    margin-right: 8px;
-    display: flex;
-    align-items: center;
-}
-
-.ical-pro-section-icon svg {
-    width: 18px;
-    height: 18px;
-    color: var(--text-accent);
-}
-
-.ical-pro-section-header .setting-item {
-    flex: 1;
-    min-width: 0;
-    padding: 0;
-    border: none;
-}
-
-.ical-pro-hint {
-    color: var(--text-muted);
-    font-style: italic;
-}
-
-.ical-pro-source-rules .setting-item,
-.ical-pro-excluded-paths .setting-item {
-    background: var(--background-secondary);
-    border-radius: 6px;
-    padding: 8px 12px;
-    margin-bottom: 6px;
-}
-
-.ical-pro-section-group {
-    margin-bottom: 8px;
-}
-
-.ical-pro-section-group.is-collapsed .ical-pro-section-body {
-    display: none;
-}
-
-.ical-pro-section-group.is-collapsed .ical-pro-section-header {
-    margin-bottom: 0;
-}
-
-.ical-pro-section-header .collapse-indicator {
-    margin-left: auto;
-    transition: transform 0.15s ease;
-    color: var(--text-muted);
-}
-
-.ical-pro-section-group.is-collapsed .collapse-indicator {
-    transform: rotate(-90deg);
-}
-
-.ical-pro-support {
-    margin-top: 20px;
-    padding: 10px 0;
-}
-
-.ical-pro-kofi-img {
-    height: 36px;
-    transition: transform 0.2s ease;
-}
-
-.ical-pro-kofi-img:hover {
-    transform: scale(1.05);
-}
-
-/* --- Conditional visibility --- */
-.ical-pro-conditional.is-hidden {
-    display: none;
-}
-
-.ical-filter-row.is-off .text-component {
-    display: none;
-}
-
-.ical-slider-row.is-off .slider-component {
-    display: none;
-}
-
-.ical-pro-guidance {
-    margin-top: 8px;
-    padding: 8px 10px;
-    background: var(--background-modifier-success);
-    border-radius: 4px;
-    font-size: 0.85em;
-    color: var(--text-success);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.ical-pro-guidance svg {
-    flex-shrink: 0;
-}
-
-/* --- Utility --- */
-.ical-pro-section-group .setting-item,
-.ical-pro-status-card .setting-item {
-    padding: 12px 0;
-    border-top: none;
+/* --- Overview wrapper --- */
+.ical-pro-overview {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
 }
 
 /* --- Setup Checklist --- */
 .ical-pro-checklist {
-    background: var(--background-secondary);
-    border: 1px solid var(--background-modifier-border);
-    border-left: 4px solid var(--text-accent);
-    border-radius: 6px;
-    padding: 12px 16px;
-    margin-bottom: 16px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	padding: 12px 14px;
+}
+
+.ical-pro-checklist-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 8px;
 }
 
 .ical-pro-checklist-title {
-    font-weight: bold;
-    font-size: 0.9em;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-    margin-bottom: 8px;
+	font-size: 0.78em;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--text-muted);
+}
+
+.ical-pro-checklist-progress {
+	font-size: 0.78em;
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.ical-pro-progress-track {
+	height: 4px;
+	border-radius: 999px;
+	background: var(--background-modifier-border);
+	overflow: hidden;
+	margin-bottom: 10px;
+}
+
+.ical-pro-progress-fill {
+	height: 100%;
+	border-radius: 999px;
+	background: var(--interactive-accent);
+	transition: width 0.2s ease;
+}
+
+.ical-pro-checklist-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px 12px;
+}
+
+@media (max-width: 600px) {
+	.ical-pro-checklist-grid {
+		grid-template-columns: 1fr;
+	}
 }
 
 .ical-pro-checklist-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 3px 0;
-    font-size: 0.9em;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 0.86em;
+	color: var(--text-normal);
 }
 
 .ical-pro-checklist-item svg {
-    width: 16px;
-    height: 16px;
-    color: var(--text-muted);
+	width: 15px;
+	height: 15px;
+	color: var(--text-muted);
+	flex-shrink: 0;
 }
 
 .ical-pro-checklist-item.is-done svg {
-    color: var(--text-success);
+	color: var(--text-success);
 }
 
 .ical-pro-checklist-done {
-    color: var(--text-muted);
-    text-decoration: line-through;
+	color: var(--text-muted);
+	text-decoration: line-through;
 }
 
-/* --- URL Status --- */
+/* --- Status Dashboard Card --- */
+.ical-pro-status-card {
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	padding: 14px 16px;
+	box-shadow: 0 1px 4px var(--background-modifier-box-shadow);
+}
+
+.ical-pro-status-grid {
+	display: grid;
+	grid-template-columns: 1.25fr 1fr;
+	gap: 16px;
+}
+
+@media (max-width: 640px) {
+	.ical-pro-status-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+.ical-pro-status-col {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	gap: 8px;
+}
+
+.ical-pro-card-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+	font-size: 0.78em;
+	color: var(--text-muted);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.ical-pro-card-title svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* --- Sync Info & Metric Tiles --- */
+.ical-sync-info {
+	padding: 12px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	flex: 1;
+}
+
+.ical-sync-result {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ical-status-pill {
+	font-size: 0.75em;
+	font-weight: 600;
+	padding: 2px 9px;
+	border-radius: 999px;
+	border: 1px solid transparent;
+}
+
+.ical-status-never-synced {
+	color: var(--text-muted);
+	background: var(--background-secondary);
+	border-color: var(--background-modifier-border);
+}
+
+.ical-status-success {
+	color: var(--text-success);
+	background: color-mix(in srgb, var(--text-success) 12%, transparent);
+	border-color: color-mix(in srgb, var(--text-success) 30%, transparent);
+}
+
+.ical-status-partial {
+	color: var(--text-warning);
+	background: color-mix(in srgb, var(--text-warning) 12%, transparent);
+	border-color: color-mix(in srgb, var(--text-warning) 30%, transparent);
+}
+
+.ical-status-failed {
+	color: var(--text-error);
+	background: color-mix(in srgb, var(--text-error) 12%, transparent);
+	border-color: color-mix(in srgb, var(--text-error) 30%, transparent);
+}
+
+.ical-sync-time {
+	font-size: 0.8em;
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.ical-sync-detail {
+	font-size: 0.82em;
+	color: var(--text-muted);
+	line-height: 1.4;
+}
+
+.ical-sync-issue {
+	color: var(--text-warning);
+}
+
+.ical-metric-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.ical-metric-tile {
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	padding: 8px 10px;
+	text-align: center;
+}
+
+.ical-metric-value {
+	font-size: 1.25em;
+	font-weight: 700;
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-normal);
+}
+
+.ical-metric-accent .ical-metric-value {
+	color: var(--text-accent);
+}
+
+.ical-metric-warn .ical-metric-value {
+	color: var(--text-warning);
+}
+
+.ical-metric-muted .ical-metric-value {
+	color: var(--text-muted);
+}
+
+.ical-metric-label {
+	font-size: 0.72em;
+	color: var(--text-muted);
+	margin-top: 2px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.ical-sync-reasons {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.ical-sync-sub {
+	font-size: 0.78em;
+	color: var(--text-muted);
+	padding-left: 8px;
+	border-left: 2px solid var(--background-modifier-border);
+}
+
+.ical-sync-divider {
+	border-top: 1px solid var(--background-modifier-border);
+	margin: 2px 0;
+}
+
+.ical-sync-dest {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-size: 0.8em;
+}
+
+.ical-dest-name {
+	font-weight: 500;
+	color: var(--text-normal);
+	font-family: var(--font-monospace);
+	font-size: 0.92em;
+}
+
+.ical-dest-pill {
+	font-size: 0.85em;
+	font-weight: 600;
+	padding: 1px 7px;
+	border-radius: 999px;
+}
+
+.ical-dest-pill-success {
+	color: var(--text-success);
+	background: color-mix(in srgb, var(--text-success) 12%, transparent);
+}
+
+.ical-dest-pill-skipped {
+	color: var(--text-muted);
+	background: var(--background-secondary);
+}
+
+.ical-dest-pill-failed {
+	color: var(--text-error);
+	background: color-mix(in srgb, var(--text-error) 12%, transparent);
+}
+
+/* --- URL Box & Actions --- */
+.ical-url-container {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+}
+
+.ical-url-box {
+	padding: 12px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	flex: 1;
+}
+
 .ical-url-status {
-    font-size: 0.8em;
-    margin-bottom: 4px;
+	font-size: 0.78em;
+	font-weight: 600;
 }
 
 .ical-url-status-ready {
-    color: var(--text-success);
-    font-weight: 500;
+	color: var(--text-success);
 }
 
 .ical-url-status-warn {
-    color: var(--text-warning);
-    font-weight: 500;
+	color: var(--text-warning);
+}
+
+.ical-url-text {
+	display: block;
+	padding: 7px 9px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 4px;
+	font-family: var(--font-monospace);
+	font-size: 0.82em;
+	color: var(--text-accent);
+	word-break: break-all;
+}
+
+.ical-url-placeholder {
+	font-size: 0.82em;
+	color: var(--text-muted);
+	margin: 0;
+	line-height: 1.45;
+}
+
+.ical-copy-link-btn {
+	align-self: flex-start;
+}
+
+.ical-action-bar {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+
+@media (max-width: 480px) {
+	.ical-action-bar {
+		grid-template-columns: 1fr;
+	}
+}
+
+.ical-sync-button,
+.ical-secondary-button {
+	width: 100%;
+	justify-content: center;
+}
+
+button.mod-cta.ical-sync-success {
+	color: var(--text-success);
+	border-color: var(--text-success);
+}
+
+button.mod-cta.ical-sync-fail {
+	color: var(--text-error);
+	border-color: var(--text-error);
+}
+
+.ical-pro-guidance {
+	padding: 8px 10px;
+	background: color-mix(in srgb, var(--text-warning) 10%, transparent);
+	border: 1px solid color-mix(in srgb, var(--text-warning) 28%, transparent);
+	border-radius: var(--radius-s, 6px);
+	font-size: 0.82em;
+	color: var(--text-normal);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ical-pro-guidance svg {
+	flex-shrink: 0;
+	color: var(--text-warning);
+	width: 15px;
+	height: 15px;
+}
+
+/* --- Collapsible Section Cards --- */
+.ical-pro-section-group {
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	overflow: hidden;
+}
+
+.ical-pro-section-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 11px 14px;
+	background: var(--background-secondary);
+	cursor: pointer;
+	user-select: none;
+	transition: background 0.12s ease;
+}
+
+.ical-pro-section-header:hover {
+	background: var(--background-modifier-hover);
+}
+
+.ical-pro-section-header:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: -2px;
+}
+
+.ical-pro-section-icon {
+	display: flex;
+	align-items: center;
+	color: var(--text-accent);
+}
+
+.ical-pro-section-icon svg {
+	width: 16px;
+	height: 16px;
+}
+
+.ical-pro-section-header .setting-item {
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: none;
+}
+
+.ical-pro-section-header .setting-item-name {
+	font-weight: 600;
+	font-size: 0.96em;
+	color: var(--text-normal);
+}
+
+.ical-pro-section-badge {
+	font-size: 0.74em;
+	font-weight: 600;
+	color: var(--text-muted);
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 999px;
+	padding: 2px 8px;
+	white-space: nowrap;
+}
+
+.ical-pro-section-header .collapse-indicator {
+	display: flex;
+	align-items: center;
+	transition: transform 0.16s ease;
+	color: var(--text-muted);
+}
+
+.ical-pro-section-group.is-collapsed .collapse-indicator {
+	transform: rotate(-90deg);
+}
+
+.ical-pro-section-body {
+	padding: 10px 14px 14px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.ical-pro-section-group.is-collapsed .ical-pro-section-body {
+	display: none;
+}
+
+.ical-pro-section-group .setting-item {
+	padding: 10px 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.ical-pro-section-group .ical-pro-section-body > .setting-item:first-child {
+	border-top: none;
+}
+
+/* --- Destination Cards --- */
+.ical-pro-dest-card {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	padding: 4px 12px;
+	margin-top: 10px;
+	background: var(--background-primary);
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ical-pro-dest-card.is-active {
+	border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+	background: color-mix(in srgb, var(--interactive-accent) 4%, var(--background-primary));
+}
+
+.ical-pro-dest-card > .setting-item:first-child {
+	border-top: none;
+}
+
+/* --- Source Rules --- */
+.ical-pro-lead {
+	margin: 4px 0 10px;
+}
+
+.ical-pro-subsection-title {
+	margin-top: 16px;
+	font-size: 0.88em;
+	font-weight: 600;
+	color: var(--text-normal);
+}
+
+.ical-pro-empty {
+	font-style: italic;
+	color: var(--text-muted);
+	margin: 4px 0 8px;
+}
+
+.ical-pro-rule-card {
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	padding: 10px 12px;
+	margin-bottom: 8px;
+}
+
+.ical-pro-rule-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.ical-pro-rule-title {
+	font-family: var(--font-monospace);
+	font-size: 0.86em;
+	font-weight: 600;
+	color: var(--text-normal);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ical-pro-rule-remove {
+	color: var(--text-muted);
+}
+
+.ical-pro-rule-remove:hover {
+	color: var(--text-error);
+}
+
+.ical-pro-rule-fields {
+	display: grid;
+	grid-template-columns: 1.4fr 1fr;
+	gap: 10px;
+}
+
+@media (max-width: 600px) {
+	.ical-pro-rule-fields {
+		grid-template-columns: 1fr;
+	}
+}
+
+.ical-pro-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.ical-pro-field-label {
+	font-size: 0.74em;
+	font-weight: 600;
+	color: var(--text-muted);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.ical-pro-field-input {
+	width: 100%;
+}
+
+.ical-pro-excluded-paths .setting-item {
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	padding: 8px 12px;
+	margin-bottom: 6px;
+}
+
+/* --- Conditional & Slider Readout --- */
+.ical-pro-conditional.is-hidden {
+	display: none;
+}
+
+.ical-filter-row.is-off .text-component {
+	display: none;
+}
+
+.ical-slider-row.is-off .slider-component,
+.ical-slider-row.is-off .ical-slider-value {
+	display: none;
+}
+
+.ical-slider-value {
+	min-width: 56px;
+	text-align: center;
+	font-size: 0.78em;
+	font-weight: 600;
+	font-family: var(--font-monospace);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-accent);
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 999px;
+	padding: 2px 8px;
+}
+
+.ical-pro-hint {
+	color: var(--text-muted);
+	font-style: italic;
+	margin: 8px 0 4px;
+}
+
+/* --- Support --- */
+.ical-pro-support {
+	padding: 6px 0;
+}
+
+.ical-pro-kofi-img {
+	height: 36px;
+	transition: transform 0.2s ease;
+}
+
+.ical-pro-kofi-img:hover {
+	transform: scale(1.04);
+}
+
+/* --- Settings Import Modal --- */
+.ical-import-desc {
+	margin: 0 0 10px;
+	font-size: 0.9em;
+	color: var(--text-muted);
+	line-height: 1.45;
+}
+
+.ical-import-textarea {
+	width: 100%;
+	min-height: 180px;
+	resize: vertical;
+	padding: 10px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	font-family: var(--font-monospace);
+	font-size: 0.84em;
+	color: var(--text-normal);
+}
+
+.ical-import-textarea:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
+}
+
+.ical-import-file-input {
+	display: none;
+}
+
+.ical-import-error {
+	margin-top: 8px;
+	padding: 8px 10px;
+	font-size: 0.84em;
+	color: var(--text-error);
+	background: color-mix(in srgb, var(--text-error) 10%, transparent);
+	border: 1px solid color-mix(in srgb, var(--text-error) 28%, transparent);
+	border-radius: var(--radius-s, 6px);
+}
+
+.ical-import-error.is-hidden {
+	display: none;
+}
+
+.ical-import-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 14px;
 }

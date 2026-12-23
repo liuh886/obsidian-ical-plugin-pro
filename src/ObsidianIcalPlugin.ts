@@ -13,7 +13,7 @@ import { TaskIndexingService } from "./Application/TaskIndexingService";
 import { FileClient } from "./Infrastructure/FileClient";
 import { GistClient } from "./Infrastructure/GistClient";
 import { logger } from "./Service/Logger";
-import { DEFAULT_SETTINGS, Settings, migrateSettings } from "./Model/Settings";
+import { DEFAULT_SETTINGS, Settings, migrateSettings, prepareSettingsForSave } from "./Model/Settings";
 import { IcalService } from "./Service/IcalService";
 import { TaskFinder } from "./Service/TaskFinder";
 import { TaskIndex } from "./Service/TaskIndex";
@@ -126,6 +126,18 @@ export default class ObsidianIcalPlugin extends Plugin {
 				this.syncIntervalId,
 			);
 		}
+	}
+
+	public async replaceSettings(nextSettings: Settings): Promise<void> {
+		this.settings = prepareSettingsForSave(nextSettings);
+		await this.saveSettings();
+		await this.rebuildIndex();
+		this.syncIntervalId = this.syncAutomationService.configurePeriodicSync(
+			this.settings,
+			() => this.saveCalendar(),
+			(intervalId) => this.registerInterval(intervalId),
+			this.syncIntervalId,
+		);
 	}
 
 	public async rebuildIndex(): Promise<void> {

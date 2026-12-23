@@ -435,3 +435,30 @@ test("combined: time range + date + duration", () => {
 	assert.equal(task.getDurationMinutes(), 90);
 	assert.equal(task.getDate("Due", "YYYYMMDD[T]HHmmss"), "20260615T090000");
 });
+
+// ─── CRLF & bare numeric range hardening ──────────────────────────────────────
+
+test("CRLF: trailing carriage return does not break task parsing", () => {
+	const task = createTaskFromLine("- [ ] Review plan 📅 2026-10-14\r", FILE_URI, "todo.md:0", null, "", DEFAULT_SETTINGS);
+	assert.ok(task);
+	assert.equal(task.summary, "Review plan");
+	assert.equal(task.getDate("Due", "YYYYMMDD"), "20261014");
+});
+
+test("time range: ignores bare integer ranges and DD-MM-YYYY dates", () => {
+	const chapters = makeTask("- [ ] Read chapters 1-3 📅 2026-11-17");
+	assert.ok(chapters);
+	assert.equal(chapters.hasTimedDate(), false);
+	assert.equal(chapters.summary, "Read chapters 1-3");
+
+	const dayFirst = makeTask("- [ ] 17-11-2026 18:00-20:00 GO TO GYM 📅 2026-11-17");
+	assert.ok(dayFirst);
+	assert.equal(dayFirst.getRawDate("Due")?.getHours(), 18);
+	assert.equal(dayFirst.getRawDate("Due")?.getMinutes(), 0);
+	assert.equal(dayFirst.durationMinutes, 120);
+
+	const halfExplicit = makeTask("- [ ] 9-11am Workshop 📅 2026-11-17");
+	assert.ok(halfExplicit);
+	assert.equal(halfExplicit.getRawDate("Due")?.getHours(), 9);
+	assert.equal(halfExplicit.durationMinutes, 120);
+});

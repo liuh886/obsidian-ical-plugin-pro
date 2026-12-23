@@ -75,3 +75,21 @@ test("fresh single snapshot ignores stale positions while preserving DayPlanner 
 	assert.equal(f.index.getAllTasks()[0].getDate("Due", "YYYYMMDD"), "20261014");
 	assert.equal(f.index.getAllTasks()[0].getRawDate("Due")?.getHours(), 15);
 });
+
+test("CRLF Markdown file with YAML frontmatter discovers all tasks cleanly", async () => {
+	const crlf = [
+		"---",
+		"title: Todo 2026",
+		"---",
+		"# 2026-10-14",
+		"- [ ] First CRLF task [created:: 2026-10-09T12:00+08:00]",
+		"- [ ] Second CRLF task [start:: 2026-10-14T15:00:00+08:00] [end:: 2026-10-14T16:00:00+08:00]",
+	].join("\r\n");
+	const f = fixture(crlf);
+	await f.service.indexFile(f.files[0] as never, settings);
+	const tasks = f.index.getAllTasks();
+	assert.equal(tasks.length, 2);
+	assert.equal(tasks[0].summary, "First CRLF task");
+	assert.equal(tasks[1].summary, "Second CRLF task");
+	assert.equal(tasks[1].durationMinutes, 60);
+});

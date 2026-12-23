@@ -17,7 +17,7 @@ function host() {
     setInterval: (callback, delay) => { const id = nextId++; timers.set(id, { callback, delay, interval: true }); return id; },
     clearInterval: id => timers.delete(id),
   };
-  vm.runInNewContext(bundle, { module, exports: module.exports, require: () => ({ Plugin: Empty, AbstractInputSuggest: Empty, PluginSettingTab: Empty, TFile }), window, console, TextEncoder, Date, Intl });
+  vm.runInNewContext(bundle, { module, exports: module.exports, require: () => ({ Plugin: Empty, AbstractInputSuggest: Empty, PluginSettingTab: Empty, Modal: Empty, TFile }), window, console, TextEncoder, Date, Intl });
   const plugin = new module.exports.default();
   plugin.settings = { ...plugin.settings, isPeriodicSaveEnabled: true };
   plugin.syncReadinessService = { evaluate: () => ({ ready: true }) };

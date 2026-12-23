@@ -179,7 +179,7 @@ export class TaskIndexingService {
 		let fence: string | null = null;
 		let length = 0;
 		let frontmatter = false;
-		return content.split("\n").map((line, index) => {
+		return content.split(/\r?\n/).map((line, index) => {
 			if (index === 0 && line.replace(/^\uFEFF/, "").trim() === "---") { frontmatter = true; return ""; }
 			if (frontmatter) { if (/^(?:---|\.\.\.)\s*$/.test(line)) frontmatter = false; return ""; }
 			const match = line.replace(/^\s*(?:>\s*)+/, "").match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);
@@ -202,7 +202,7 @@ export class TaskIndexingService {
 
 	private buildFallbackListItems(content: string) {
 		return content
-			.split("\n")
+			.split(/\r?\n/)
 			.map((line, index) => ({ line, index }))
 			.filter(({ line }) => /^\s*(?:>\s*)*[*+-]\s*\[.?]\s*/.test(line))
 			.map(({ index }) => ({ position: { start: { line: index } } }));
@@ -210,7 +210,7 @@ export class TaskIndexingService {
 
 	private buildFallbackHeadings(content: string): HeadingsHelper | null {
 		const headings = content
-			.split("\n")
+			.split(/\r?\n/)
 			.map((line, index) => ({ line, index }))
 			.filter(({ line }) => /^\s{0,3}#{1,6}\s+/.test(line))
 			.map(({ line, index }) => ({

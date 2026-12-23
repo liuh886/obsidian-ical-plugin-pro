@@ -1,11 +1,13 @@
 import type { SectionContext } from "./SectionContext";
-import { Setting } from "./SectionContext";
+import { Notice, Setting } from "./SectionContext";
 import {
 	HOW_TO_PARSE_INTERNAL_LINKS,
 	LINK_PLACEMENT,
 	type InternalLinkMode,
 	type LinkPlacement,
 } from "../../Model/Settings";
+import { exportSettingsJson } from "../../Model/SettingsPortability";
+import { SettingsImportModal } from "./SettingsImportModal";
 
 function isInternalLinkMode(value: string): value is InternalLinkMode {
 	return Object.prototype.hasOwnProperty.call(HOW_TO_PARSE_INTERNAL_LINKS, value);
@@ -16,7 +18,7 @@ function isLinkPlacement(value: string): value is LinkPlacement {
 }
 
 export function renderAdvancedSettings(ctx: SectionContext, containerEl: HTMLElement): void {
-	const { plugin, runAsync, addSection } = ctx;
+	const { plugin, runAsync, addSection, refreshOverview } = ctx;
 	const sectionEl = addSection(containerEl, "advanced", "sliders", "Advanced and diagnostics", true);
 
 	const body = sectionEl.createDiv({ cls: "ical-pro-section-body" });
@@ -30,10 +32,13 @@ export function renderAdvancedSettings(ctx: SectionContext, containerEl: HTMLEle
 			});
 			dropdown.setValue(plugin.settings.howToParseInternalLinks).onChange((value) => {
 				if (isInternalLinkMode(value)) {
-					void plugin.updateSettings(
-						{ howToParseInternalLinks: value },
-						{ rebuildIndex: true },
-					);
+					runAsync(async () => {
+						await plugin.updateSettings(
+							{ howToParseInternalLinks: value },
+							{ rebuildIndex: true },
+						);
+						refreshOverview();
+					});
 				}
 			});
 		});
@@ -47,14 +52,14 @@ export function renderAdvancedSettings(ctx: SectionContext, containerEl: HTMLEle
 			});
 			dropdown.setValue(plugin.settings.linkPlacement).onChange((value) => {
 				if (isLinkPlacement(value)) {
-					void plugin.updateSettings({ linkPlacement: value });
+					runAsync(() => plugin.updateSettings({ linkPlacement: value }));
 				}
 			});
 		});
 
 	const autoSyncSetting = new Setting(body)
 		.setName("Auto-sync interval")
-		.setDesc("Frequency (in minutes) at which the calendar is regenerated and pushed.")
+		.setDesc("Frequency at which the calendar is regenerated and synced automatically.")
 		.addToggle((toggle) =>
 			toggle.setValue(plugin.settings.isPeriodicSaveEnabled).onChange((value) => {
 				runAsync(() => plugin.updateSettings({ isPeriodicSaveEnabled: value }, { rescheduleSync: true }));
@@ -64,35 +69,29 @@ export function renderAdvancedSettings(ctx: SectionContext, containerEl: HTMLEle
 		.addSlider((slider) =>
 			slider
 				.setLimits(5, 120, 5)
+				.setDynamicTooltip()
 				.setValue(plugin.settings.periodicSaveInterval)
 				.onChange((value) => {
+					autoSyncValue.setText(`${value} min`);
 					runAsync(() => plugin.updateSettings({ periodicSaveInterval: value }, { rescheduleSync: true }));
 				}),
 		);
+	const autoSyncValue = autoSyncSetting.controlEl.createSpan({
+		text: `${plugin.settings.periodicSaveInterval} min`,
+		cls: "ical-slider-value",
+	});
 	if (!plugin.settings.isPeriodicSaveEnabled) autoSyncSetting.settingEl.classList.add("is-off");
 	autoSyncSetting.settingEl.classList.add("ical-slider-row");
-
-	new Setting(body)
-		.setName("Debug mode")
-		.setDesc("Enable verbose logging in the console (Ctrl+Shift+I).")
-		.addToggle((toggle) =>
-			toggle.setValue(plugin.settings.isDebug).onChange((value) => {
-				runAsync(() => plugin.updateSettings({ isDebug: value }));
-			}),
-		);
-
-	// Hidden settings exposed
-	body.createEl("p", {
-		text: "These settings were previously only accessible by editing data.json manually.",
-		cls: "setting-item-description ical-pro-hint",
-	});
 
 	new Setting(body)
 		.setName("Dateless tasks as todos")
 		.setDesc("In todo-only mode, export only dateless tasks as to-do items. Turn off to include dated tasks too. Ignored in events-and-todos mode.")
 		.addToggle((toggle) =>
 			toggle.setValue(plugin.settings.isOnlyTasksWithoutDatesAreTodos).onChange((value) => {
-				runAsync(() => plugin.updateSettings({ isOnlyTasksWithoutDatesAreTodos: value }));
+				runAsync(async () => {
+					await plugin.updateSettings({ isOnlyTasksWithoutDatesAreTodos: value });
+					refreshOverview();
+				});
 			}),
 		);
 
@@ -101,23 +100,85 @@ export function renderAdvancedSettings(ctx: SectionContext, containerEl: HTMLEle
 		.setDesc("Skip tasks whose dates are older than the threshold below.")
 		.addToggle((toggle) =>
 			toggle.setValue(plugin.settings.ignoreOldTasks).onChange((value) => {
-				runAsync(() => plugin.updateSettings({ ignoreOldTasks: value }, { rebuildIndex: true }));
+				runAsync(async () => {
+					await plugin.updateSettings({ ignoreOldTasks: value }, { rebuildIndex: true });
+					refreshOverview();
+				});
 				ignoreOldSetting.settingEl.classList.toggle("is-off", !value);
 			}),
 		)
 		.addSlider((slider) =>
 			slider
 				.setLimits(7, 730, 1)
+				.setDynamicTooltip()
 				.setValue(plugin.settings.oldTaskInDays)
 				.onChange((value) => {
-					runAsync(() => plugin.updateSettings({ oldTaskInDays: value }, { rebuildIndex: true }));
+					ignoreOldValue.setText(`${value} days`);
+					runAsync(async () => {
+						await plugin.updateSettings({ oldTaskInDays: value }, { rebuildIndex: true });
+						refreshOverview();
+					});
 				}),
 		);
+	const ignoreOldValue = ignoreOldSetting.controlEl.createSpan({
+		text: `${plugin.settings.oldTaskInDays} days`,
+		cls: "ical-slider-value",
+	});
 	if (!plugin.settings.ignoreOldTasks) ignoreOldSetting.settingEl.classList.add("is-off");
 	ignoreOldSetting.settingEl.classList.add("ical-slider-row");
 
+	new Setting(body)
+		.setName("Debug mode")
+		.setDesc("Enable verbose logging in the developer console.")
+		.addToggle((toggle) =>
+			toggle.setValue(plugin.settings.isDebug).onChange((value) => {
+				runAsync(() => plugin.updateSettings({ isDebug: value }));
+			}),
+		);
+
+	new Setting(body)
+		.setName("Settings backup")
+		.setDesc("Normal plugin updates preserve settings; uninstalling removes plugin data. Exports exclude your personal access token.")
+		.addButton((button) =>
+			button.setButtonText("Copy backup").onClick(() => {
+				runAsync(async () => {
+					try {
+						await navigator.clipboard.writeText(exportSettingsJson(plugin.settings));
+						new Notice("Settings backup copied (token excluded).");
+					} catch {
+						new Notice("Copy failed. Please try downloading instead.");
+					}
+				});
+			}),
+		)
+		.addButton((button) =>
+			button.setButtonText("Download").onClick(() => {
+				const blob = new Blob([exportSettingsJson(plugin.settings)], { type: "application/json" });
+				const url = URL.createObjectURL(blob);
+				const link = activeDocument.createElement("a");
+				link.href = url;
+				link.download = "ical-pro-settings.json";
+				link.click();
+				URL.revokeObjectURL(url);
+				new Notice("Settings backup downloaded (token excluded).");
+			}),
+		)
+		.addButton((button) =>
+			button.setButtonText("Import").onClick(() => {
+				new SettingsImportModal(ctx.app, plugin.settings, async (imported) => {
+					await plugin.replaceSettings(imported);
+					ctx.rerender();
+					if (imported.isSaveToGistEnabled && !imported.githubPersonalAccessToken) {
+						new Notice("Settings imported. Paste your GitHub personal access token to enable gist sync.");
+					} else {
+						new Notice("Settings imported successfully.");
+					}
+				}).open();
+			}),
+		);
+
 	body.createEl("p", {
-		text: "The status card above also provides a live sync preview, per-destination result report, and a copyable diagnostics bundle for issue reports.",
-		cls: "setting-item-description",
+		text: "Use the sync overview card above for live previews, per-destination status, and a redacted diagnostics bundle.",
+		cls: "setting-item-description ical-pro-hint",
 	});
 }

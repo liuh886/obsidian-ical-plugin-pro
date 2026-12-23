@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.1] - 2026-12-23
+- Fixed critical Windows CRLF (`\r\n`) task discovery bug where trailing `\r` caused checkbox lines (such as `todo.2026.md`) to fail matching and export 0 tasks.
+- Hardened `parseTimeToken()` to ignore bare integer ranges (e.g., `1-3`) and `DD-MM-YYYY` dates unless an explicit time marker (`:MM` or `am`/`pm`) is present.
+- Redesigned the Settings Panel with a modern Obsidian-native layout: compact hero header with version badge, horizontal progress bar checklist, 2-column Sync Overview dashboard with live metric tiles (`Events` / `To-dos` / `Filtered`), side-by-side action bar, active destination cards, labeled source-rule inputs, live numeric slider readout pills, section header summary badges, keyboard-accessible collapsible sections, and instant overview refreshes on every setting change.
+- Fixed the misleading whole-vault scan hint so it only appears when scanning `/` with no category.
+- Added smart Gist URL paste auto-fill: pasting a full `gist.github.com`, `gist.githubusercontent.com`, or GitHub API gist URL into the Gist ID field automatically fills the GitHub username, Gist ID, and filename (when present).
+- Added redacted Settings Backup & Restore in Advanced settings: copy or download a JSON backup (excluding the personal access token by default), and import an exported backup or saved `data.json` while keeping your existing token if omitted. Clarified that normal plugin updates preserve settings while uninstalling removes plugin data.
+
 ## [2.3.0] - 2026-12-23
 - Added structured inline capture metadata (`[start::]`, `[end::]`, `[created::]`, `[calendar:: unresolved]`) and isolated legacy Beijing prose parsing into `LegacyCaptureAdapter`.
 - Added atomic staged index rebuilds with generation guards, bounded concurrent file reads (concurrency 8), and single-snapshot frontmatter/fence masking.

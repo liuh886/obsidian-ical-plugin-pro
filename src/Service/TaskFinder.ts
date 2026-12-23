@@ -22,7 +22,7 @@ export class TaskFinder {
 
 	public async findTasks(file: TFile, listItemsCache: TaskLineReference[], headings: HeadingsHelper | null, settings: Settings, content?: string): Promise<Task[]> {
 		const fileCachedContent = content ?? await this.vault.cachedRead(file);
-		const lines = fileCachedContent.split("\n");
+		const lines = fileCachedContent.split(/\r?\n/);
 		const fileUri = `obsidian://open?vault=${encodeURIComponent(file.vault.getName())}&file=${encodeURIComponent(file.path)}`;
 		const fileDate = this.getDateFromFileName(file);
 

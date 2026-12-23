@@ -21,7 +21,7 @@ export function createTaskFromLine(
 	body: string,
 	settings: Settings,
 ): Task | null {
-	line = line.replace(/^\s*(?:>\s*)+/, "");
+	line = line.replace(/\r$/, "").replace(/^\s*(?:>\s*)+/, "");
 
 	const taskRegex = /^(\s*[*+-]\s*\[)(.)(\]\s*)(.*)$/;
 	const match = line.match(taskRegex);
@@ -281,21 +281,24 @@ function collectCategories(value: string): string[] {
 }
 
 function parseTimeToken(summary: string): ParsedTime | null {
-	// ISO dates and metadata are never clock ranges (e.g. 2026-10-07 => 10-07).
-	summary = summary.replace(/\d{4}-\d{2}-\d{2}/g, " ");
+	// ISO and numeric day-first/month-first dates are never clock ranges (e.g. 2026-10-07 => 10-07, 17-11-2026 => 17-11).
+	summary = summary.replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ").replace(/\b\d{1,2}-\d{1,2}-\d{4}\b/g, " ");
 	const timeRangeMatch = summary.match(/\b(\d{1,2})(?::(\d{2}))?\s*([ap]m)?\s*-\s*(\d{1,2})(?::(\d{2}))?\s*([ap]m)?\b/i);
 	if (timeRangeMatch) {
-		const start = normalizeTimeParts(timeRangeMatch[1], timeRangeMatch[2], timeRangeMatch[3]);
-		const end = normalizeTimeParts(timeRangeMatch[4], timeRangeMatch[5], timeRangeMatch[6]);
-		if (!start || !end) return null;
-
-		return {
-			hours: start.hours,
-			minutes: start.minutes,
-			token: timeRangeMatch[0],
-			endHours: end.hours,
-			endMinutes: end.minutes,
-		};
+		// Require at least one explicit time marker (:MM or am/pm) so bare integer ranges like "1-3" are ignored.
+		if (timeRangeMatch[2] || timeRangeMatch[3] || timeRangeMatch[5] || timeRangeMatch[6]) {
+			const start = normalizeTimeParts(timeRangeMatch[1], timeRangeMatch[2], timeRangeMatch[3]);
+			const end = normalizeTimeParts(timeRangeMatch[4], timeRangeMatch[5], timeRangeMatch[6]);
+			if (start && end) {
+				return {
+					hours: start.hours,
+					minutes: start.minutes,
+					token: timeRangeMatch[0],
+					endHours: end.hours,
+					endMinutes: end.minutes,
+				};
+			}
+		}
 	}
 
 	// Match 09:00, 9:00, 9am, 9:00pm, etc.
