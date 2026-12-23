@@ -55,5 +55,5 @@ export function normalizeControlSettingValue(key: keyof Settings, value: unknown
 		return { globalTaskFilterTags: text || "#task" };
 	}
 
-	return { [key]: value } as Partial<Settings>;
+	return { [key]: value };
 }

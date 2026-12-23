@@ -176,7 +176,7 @@ export function parseSettingsImport(rawJson: string, currentSettings: Settings):
 		preservedExistingToken = currentSettings.githubPersonalAccessToken.trim().length > 0;
 	}
 
-	const migrated = migrateSettings(filtered as Partial<Settings>);
+	const migrated = migrateSettings(filtered);
 
 	return {
 		settings: migrated,

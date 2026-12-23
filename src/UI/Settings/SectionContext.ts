@@ -6,14 +6,6 @@ export interface SectionContext {
 	plugin: ObsidianIcalPlugin;
 	scheduleUpdate: (key: string, task: () => Promise<void>, delay?: number) => void;
 	runAsync: (task: () => Promise<void>) => void;
-	addSection: (
-		el: HTMLElement,
-		key: string,
-		icon: string,
-		text: string,
-		defaultCollapsed?: boolean,
-		badgeText?: string,
-	) => HTMLElement;
 	refreshOverview: () => void;
 	rerender: () => void;
 }

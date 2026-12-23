@@ -78,19 +78,6 @@ export function renderExcludedPathsContent(ctx: SectionContext, body: HTMLElemen
 		);
 }
 
-export function renderTaskSourceSettings(ctx: SectionContext, containerEl: HTMLElement): void {
-	const { plugin, addSection } = ctx;
-	const ruleCount = plugin.settings.sourceRules.length;
-	const badge = ruleCount === 1 ? "1 rule" : `${ruleCount} rules`;
-	const sectionEl = addSection(containerEl, "scope", "folder-search", "Scope and discovery", false, badge);
-
-	const body = sectionEl.createDiv({ cls: "ical-pro-section-body" });
-	renderSourceRulesContent(ctx, body);
-
-	body.createDiv({ cls: "ical-pro-subsection-title", text: "Excluded paths" });
-	renderExcludedPathsContent(ctx, body);
-}
-
 function renderSourceRuleSetting(ctx: SectionContext, containerEl: HTMLElement, rule: TaskSourceRule, index: number): void {
 	const { plugin, runAsync, rerender } = ctx;
 	const card = containerEl.createDiv({ cls: "ical-pro-rule-card" });

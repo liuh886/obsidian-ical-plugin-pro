@@ -79,7 +79,7 @@ function renderStatusCardContent(ctx: SectionContext, statusCard: HTMLElement, o
 	resultRow.createSpan({ text: plugin.lastSyncTime, cls: "ical-sync-time" });
 
 	if (plugin.lastSyncMessage) {
-		syncInfo.createEl("div", { text: plugin.lastSyncMessage, cls: "ical-sync-detail" });
+		syncInfo.createDiv({ text: plugin.lastSyncMessage, cls: "ical-sync-detail" });
 	}
 
 	const preview = plugin.getSyncPreview();
@@ -91,14 +91,14 @@ function renderStatusCardContent(ctx: SectionContext, statusCard: HTMLElement, o
 	if (preview.filteredTaskCount > 0 && preview.filteredReasons.length > 0) {
 		const reasonsEl = syncInfo.createDiv({ cls: "ical-sync-reasons" });
 		preview.filteredReasons.forEach((entry) => {
-			reasonsEl.createEl("div", { text: `${entry.reason} (${entry.count})`, cls: "ical-sync-sub" });
+			reasonsEl.createDiv({ text: `${entry.reason} (${entry.count})`, cls: "ical-sync-sub" });
 		});
 	}
 
 	const readiness = plugin.getSyncReadiness();
 	if (!readiness.ready) {
 		readiness.issues.forEach((issue) => {
-			syncInfo.createEl("div", { text: issue, cls: "ical-sync-detail ical-sync-issue" });
+			syncInfo.createDiv({ text: issue, cls: "ical-sync-detail ical-sync-issue" });
 		});
 		const guidance = plugin.getRecommendedNextStep();
 		if (guidance && guidance !== "No destination issues detected.") {

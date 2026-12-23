@@ -2,7 +2,7 @@
 	"id": "ical-plugin-pro",
 	"name": "iCal Pro",
 	"version": "2.3.2",
-	"minAppVersion": "1.5.0",
+	"minAppVersion": "1.13.0",
 	"description": "Sync tasks to Google, Apple, and Outlook calendars via a standards-compliant iCalendar (ICS) feed with smart date inheritance.",
 	"author": "liuh886 (forked from Andrew Brereton)",
 	"authorUrl": "https://github.com/liuh886",
