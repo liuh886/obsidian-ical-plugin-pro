@@ -204,3 +204,8 @@ Goal: protect the Markdown → iCalendar conversion quality with systematic test
 - [x] Upgrade interactive feedback: inline validation hints, live numeric readouts for sliders (interval, default duration, alarm offset, age threshold), real-time preview stats updates on toggle/rule changes, and accessible keyboard/focus states.
 - [x] Add a clean, scannable diagnostics & sync status dashboard (compact badges, clear skipped vs uploaded status, one-click copy feedback).
 - [x] Verify every UI string and callback continues to pass strict type-aware `obsidianmd/ui/sentence-case`, `no-misused-promises`, and `no-floating-promises` lint checks.
+
+### 5.7 ObsidianReviewBot Warnings & 1.13+ Settings Search
+- [ ] Eliminate the `as TFile` cast in `src/Application/TaskIndexingService.ts:109` by introducing a narrow structural interface (e.g., `TaskSourceFile` with `path`, `basename`, and `vault`) in `TaskFinder.findTasks(...)` instead of casting a plain snapshot object to `TFile`.
+- [ ] Resolve `obsidianmd/prefer-create-el` warnings across settings UI: replace remaining `activeDocument.createElement(...)` calls in `src/UI/Settings/SectionContext.ts` (use Obsidian's `createFragment` + `createEl`) and `src/UI/Settings/AdvancedSection.ts` (download helper), and audit `src/UI/Settings/` for any remaining `createElement` usage (note: `StatusCard.ts` was already migrated to `createDiv`/`createSpan`/`createEl` in `2.3.1`).
+- [ ] Implement `getSettingDefinitions()` on `SettingsTab` (`src/UI/SettingsTab.ts`) so iCal Pro settings appear in Obsidian 1.13.0+ global settings search while preserving backward compatibility with `minAppVersion: 1.5.0`.
