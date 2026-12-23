@@ -196,4 +196,4 @@ Goal: protect the Markdown → iCalendar conversion quality with systematic test
 - [ ] Evaluate migrating PAT storage from plaintext `data.json` to Obsidian's native `SecretStorage` API once `minAppVersion` permits.
 
 ### 5.5 Release Housekeeping
-- [ ] Cut `v2.3.0` release when ready: bump `package.json` / `package-lock.json`, run `version-bump.mjs` to sync `manifest.json` & `versions.json`, finalize `CHANGELOG.md`, run `npm run validate` + `npm run test:reviewbot`, tag, push, and publish GitHub Release.
+- [x] Cut `v2.3.0` release when ready: bump `package.json` / `package-lock.json`, run `version-bump.mjs` to sync `manifest.json` & `versions.json`, finalize `CHANGELOG.md`, run `npm run validate` + `npm run test:reviewbot`, tag, push, and publish GitHub Release.

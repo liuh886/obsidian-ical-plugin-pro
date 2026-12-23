@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.3.0] - 2026-12-23
 - Added structured inline capture metadata (`[start::]`, `[end::]`, `[created::]`, `[calendar:: unresolved]`) and isolated legacy Beijing prose parsing into `LegacyCaptureAdapter`.
 - Added atomic staged index rebuilds with generation guards, bounded concurrent file reads (concurrency 8), and single-snapshot frontmatter/fence masking.
 - Hardened RFC 5545 compliance: single timed events and timed `VTODO` `DUE` serialize as UTC `Z`; recurring timed events emit `TZID` paired with a generated zero-dependency `VTIMEZONE` block; `CATEGORIES` escape each item individually.
