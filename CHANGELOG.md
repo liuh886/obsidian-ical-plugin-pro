@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.3] - 2026-12-23
+- Migrated fully to Obsidian `1.13.0+` declarative settings (`minAppVersion` updated to `"1.13.0"`; `versions.json` keeps `"2.3.2": "1.5.0"` for older Obsidian versions).
+- Removed deprecated `display()` and unused legacy imperative settings modules (`DestinationSection`, `FilteringSection`, `SchedulingSection`, `SupportSection`), trimming `main.js` from 173.2 KB to 146.4 KB.
+- Resolved remaining ObsidianReviewBot warnings and recommendations: cleared `obsidianmd/no-unsupported-api` errors, removed unnecessary `as Partial<Settings>` assertions in `SettingsControlRules.ts` and `SettingsPortability.ts`, replaced `createEl("div", ...)` with `createDiv(...)` in `StatusCard.ts`, and removed deprecated `.setDynamicTooltip()` calls.
+
 ## [2.3.2] - 2026-12-23
 - Fixed Settings Panel vertical flex crushing/clipping inside Obsidian's scrollable container by wrapping content in `.ical-pro-shell` and marking top-level cards `flex-shrink: 0`.
 - Isolated hero/section headers and rows from community-theme `.setting-item-heading` and `.setting-item` card collisions using dedicated `.ical-pro-title` / `.ical-pro-section-title` elements and scoped resets.

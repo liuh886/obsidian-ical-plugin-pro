@@ -35,7 +35,7 @@ module.exports = __toCommonJS(main_exports);
 var import_obsidian9 = require("obsidian");
 
 // src/version.ts
-var PLUGIN_VERSION = "2.3.2";
+var PLUGIN_VERSION = "2.3.3";
 
 // src/Service/ICalBuilder.ts
 var ICalBuilder = class {
