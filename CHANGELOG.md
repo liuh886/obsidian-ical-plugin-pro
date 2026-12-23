@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.2] - 2026-12-23
+- Fixed Settings Panel vertical flex crushing/clipping inside Obsidian's scrollable container by wrapping content in `.ical-pro-shell` and marking top-level cards `flex-shrink: 0`.
+- Isolated hero/section headers and rows from community-theme `.setting-item-heading` and `.setting-item` card collisions using dedicated `.ical-pro-title` / `.ical-pro-section-title` elements and scoped resets.
+- Fixed conditional toggle CSS selectors so filter text inputs and slider controls hide cleanly when toggled off.
+- Resolved ObsidianReviewBot warnings: eliminated `as TFile` casts via `pathOverride` in `TaskFinder.findTasks()`, migrated remaining `createElement` / `createDocumentFragment` calls to Obsidian's `createEl` / `createFragment`, replaced inline `style.width` with `setCssProps`, and implemented `getSettingDefinitions()` (`getControlValue` / `setControlValue`) for Obsidian 1.13.0+ global settings search while preserving `display()` dual-support for `1.5.0`–`1.12.x`.
+- Upgraded `obsidian` devDependency type definitions to `^1.16.0`.
+
 ## [2.3.1] - 2026-12-23
 - Fixed critical Windows CRLF (`\r\n`) task discovery bug where trailing `\r` caused checkbox lines (such as `todo.2026.md`) to fail matching and export 0 tasks.
 - Hardened `parseTimeToken()` to ignore bare integer ranges (e.g., `1-3`) and `DD-MM-YYYY` dates unless an explicit time marker (`:MM` or `am`/`pm`) is present.
