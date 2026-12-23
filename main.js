@@ -3965,10 +3965,11 @@ var SettingsTab = class extends import_obsidian9.PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     containerEl.addClass("ical-pro-settings");
-    const header = containerEl.createDiv({ cls: "ical-pro-header" });
+    const shell = containerEl.createDiv({ cls: "ical-pro-shell" });
+    const header = shell.createDiv({ cls: "ical-pro-header" });
     const headerLeft = header.createDiv({ cls: "ical-pro-header-title" });
     const titleRow = headerLeft.createDiv({ cls: "ical-pro-title-row" });
-    new import_obsidian9.Setting(titleRow).setHeading().setName(this.plugin.manifest.name);
+    titleRow.createDiv({ text: this.plugin.manifest.name, cls: "ical-pro-title" });
     titleRow.createSpan({ text: `v${this.plugin.manifest.version}`, cls: "ical-pro-version-pill" });
     headerLeft.createDiv({
       text: "Zero-dependency Markdown to iCalendar publishing.",
@@ -3987,19 +3988,19 @@ var SettingsTab = class extends import_obsidian9.PluginSettingTab {
       href: "https://github.com/liuh886/obsidian-ical-plugin-pro",
       cls: "ical-pro-repo-link"
     });
-    const overviewEl = containerEl.createDiv({ cls: "ical-pro-overview" });
+    const overviewEl = shell.createDiv({ cls: "ical-pro-overview" });
     const ctx = this.createSectionContext(
       () => overviewEl,
       () => this.display()
     );
     renderSetupChecklist(ctx, overviewEl);
     renderStatusCard(ctx, overviewEl);
-    renderDestinationSettings(ctx, containerEl);
-    renderTaskSourceSettings(ctx, containerEl);
-    renderDateSettings(ctx, containerEl);
-    renderFilteringSettings(ctx, containerEl);
-    renderAdvancedSettings(ctx, containerEl);
-    renderSupportSection(ctx, containerEl);
+    renderDestinationSettings(ctx, shell);
+    renderTaskSourceSettings(ctx, shell);
+    renderDateSettings(ctx, shell);
+    renderFilteringSettings(ctx, shell);
+    renderAdvancedSettings(ctx, shell);
+    renderSupportSection(ctx, shell);
   }
   createSectionContext(getOverviewEl, rerender) {
     const ctx = {
@@ -4027,7 +4028,7 @@ var SettingsTab = class extends import_obsidian9.PluginSettingTab {
     header.setAttribute("aria-expanded", String(!isCollapsed));
     const iconEl = header.createDiv({ cls: "ical-pro-section-icon" });
     (0, import_obsidian9.setIcon)(iconEl, icon);
-    new import_obsidian9.Setting(header).setName(text).setHeading();
+    header.createDiv({ text, cls: "ical-pro-section-title" });
     if (badgeText) {
       header.createSpan({ text: badgeText, cls: "ical-pro-section-badge" });
     }

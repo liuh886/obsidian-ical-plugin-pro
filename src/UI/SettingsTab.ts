@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, Setting, setIcon, type SettingDefinitionItem } from "obsidian";
+import { App, Notice, PluginSettingTab, setIcon, type SettingDefinitionItem } from "obsidian";
 import ObsidianIcalPlugin from "../ObsidianIcalPlugin";
 import { DEFAULT_SETTINGS, type Settings } from "../Model/Settings";
 import {
@@ -94,10 +94,12 @@ export class SettingsTab extends PluginSettingTab {
 		containerEl.empty();
 		containerEl.addClass("ical-pro-settings");
 
-		const header = containerEl.createDiv({ cls: "ical-pro-header" });
+		const shell = containerEl.createDiv({ cls: "ical-pro-shell" });
+
+		const header = shell.createDiv({ cls: "ical-pro-header" });
 		const headerLeft = header.createDiv({ cls: "ical-pro-header-title" });
 		const titleRow = headerLeft.createDiv({ cls: "ical-pro-title-row" });
-		new Setting(titleRow).setHeading().setName(this.plugin.manifest.name);
+		titleRow.createDiv({ text: this.plugin.manifest.name, cls: "ical-pro-title" });
 		titleRow.createSpan({ text: `v${this.plugin.manifest.version}`, cls: "ical-pro-version-pill" });
 		headerLeft.createDiv({
 			text: "Zero-dependency Markdown to iCalendar publishing.",
@@ -118,7 +120,7 @@ export class SettingsTab extends PluginSettingTab {
 			cls: "ical-pro-repo-link",
 		});
 
-		const overviewEl = containerEl.createDiv({ cls: "ical-pro-overview" });
+		const overviewEl = shell.createDiv({ cls: "ical-pro-overview" });
 		const ctx = this.createSectionContext(
 			() => overviewEl,
 			() => this.display(),
@@ -126,12 +128,12 @@ export class SettingsTab extends PluginSettingTab {
 
 		renderSetupChecklist(ctx, overviewEl);
 		renderStatusCard(ctx, overviewEl);
-		renderDestinationSettings(ctx, containerEl);
-		renderTaskSourceSettings(ctx, containerEl);
-		renderDateSettings(ctx, containerEl);
-		renderFilteringSettings(ctx, containerEl);
-		renderAdvancedSettings(ctx, containerEl);
-		renderSupportSection(ctx, containerEl);
+		renderDestinationSettings(ctx, shell);
+		renderTaskSourceSettings(ctx, shell);
+		renderDateSettings(ctx, shell);
+		renderFilteringSettings(ctx, shell);
+		renderAdvancedSettings(ctx, shell);
+		renderSupportSection(ctx, shell);
 	}
 
 	private createSectionContext(
@@ -173,7 +175,7 @@ export class SettingsTab extends PluginSettingTab {
 
 		const iconEl = header.createDiv({ cls: "ical-pro-section-icon" });
 		setIcon(iconEl, icon);
-		new Setting(header).setName(text).setHeading();
+		header.createDiv({ text, cls: "ical-pro-section-title" });
 		if (badgeText) {
 			header.createSpan({ text: badgeText, cls: "ical-pro-section-badge" });
 		}

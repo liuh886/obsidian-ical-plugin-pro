@@ -1,14 +1,20 @@
 /* --- iCal Pro Settings Design System (strictly scoped to .ical-*) --- */
 
 .ical-pro-settings {
+	display: block;
+}
+
+.ical-pro-shell {
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
+	padding-bottom: 24px;
 }
 
 /* --- Header --- */
 .ical-pro-header {
 	display: flex;
+	flex-shrink: 0;
 	align-items: flex-start;
 	justify-content: space-between;
 	gap: 12px;
@@ -27,17 +33,13 @@
 	gap: 8px;
 }
 
-.ical-pro-title-row .setting-item {
-	padding: 0;
-	border: none;
-}
-
-.ical-pro-title-row h3,
-.ical-pro-title-row .setting-item-name {
+.ical-pro-title {
 	margin: 0;
-	font-size: 1.25em;
+	font-size: 1.35em;
 	font-weight: 700;
+	line-height: 1.2;
 	color: var(--text-normal);
+	background: transparent;
 }
 
 .ical-pro-version-pill {
@@ -76,6 +78,7 @@
 /* --- Overview wrapper --- */
 .ical-pro-overview {
 	display: flex;
+	flex-shrink: 0;
 	flex-direction: column;
 	gap: 12px;
 }
@@ -472,21 +475,27 @@ button.mod-cta.ical-sync-fail {
 
 /* --- Collapsible Section Cards --- */
 .ical-pro-section-group {
+	flex-shrink: 0;
 	background: var(--background-primary);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m, 8px);
-	overflow: hidden;
 }
 
 .ical-pro-section-header {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	padding: 11px 14px;
+	gap: 10px;
+	min-height: 44px;
+	padding: 10px 14px;
 	background: var(--background-secondary);
+	border-radius: var(--radius-m, 8px) var(--radius-m, 8px) 0 0;
 	cursor: pointer;
 	user-select: none;
 	transition: background 0.12s ease;
+}
+
+.ical-pro-section-group.is-collapsed .ical-pro-section-header {
+	border-radius: var(--radius-m, 8px);
 }
 
 .ical-pro-section-header:hover {
@@ -509,16 +518,12 @@ button.mod-cta.ical-sync-fail {
 	height: 16px;
 }
 
-.ical-pro-section-header .setting-item {
+.ical-pro-section-title {
 	flex: 1;
 	min-width: 0;
-	padding: 0;
-	border: none;
-}
-
-.ical-pro-section-header .setting-item-name {
 	font-weight: 600;
 	font-size: 0.96em;
+	line-height: 1.3;
 	color: var(--text-normal);
 }
 
@@ -545,28 +550,40 @@ button.mod-cta.ical-sync-fail {
 }
 
 .ical-pro-section-body {
-	padding: 10px 14px 14px;
+	padding: 12px 16px 14px;
 	border-top: 1px solid var(--background-modifier-border);
+	border-radius: 0 0 var(--radius-m, 8px) var(--radius-m, 8px);
 }
 
 .ical-pro-section-group.is-collapsed .ical-pro-section-body {
 	display: none;
 }
 
-.ical-pro-section-group .setting-item {
-	padding: 10px 0;
+.ical-pro-settings .ical-pro-section-body .setting-item {
+	background: transparent;
+	border: none;
 	border-top: 1px solid var(--background-modifier-border);
+	border-radius: 0;
+	box-shadow: none;
+	margin: 0;
+	padding: 12px 0;
 }
 
-.ical-pro-section-group .ical-pro-section-body > .setting-item:first-child {
+.ical-pro-settings .ical-pro-section-body > .setting-item:first-child,
+.ical-pro-settings .ical-pro-dest-card > .setting-item:first-child {
 	border-top: none;
+}
+
+.ical-pro-settings .setting-item-control {
+	flex-wrap: wrap;
+	gap: 8px;
 }
 
 /* --- Destination Cards --- */
 .ical-pro-dest-card {
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s, 6px);
-	padding: 4px 12px;
+	padding: 6px 14px;
 	margin-top: 10px;
 	background: var(--background-primary);
 	transition: border-color 0.15s ease, background 0.15s ease;
@@ -575,10 +592,6 @@ button.mod-cta.ical-sync-fail {
 .ical-pro-dest-card.is-active {
 	border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
 	background: color-mix(in srgb, var(--interactive-accent) 4%, var(--background-primary));
-}
-
-.ical-pro-dest-card > .setting-item:first-child {
-	border-top: none;
 }
 
 /* --- Source Rules --- */
@@ -664,7 +677,7 @@ button.mod-cta.ical-sync-fail {
 	width: 100%;
 }
 
-.ical-pro-excluded-paths .setting-item {
+.ical-pro-settings .ical-pro-excluded-paths .setting-item {
 	background: var(--background-secondary);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s, 6px);
@@ -677,10 +690,13 @@ button.mod-cta.ical-sync-fail {
 	display: none;
 }
 
+.ical-filter-row.is-off input[type="text"],
 .ical-filter-row.is-off .text-component {
 	display: none;
 }
 
+.ical-slider-row.is-off input[type="range"],
+.ical-slider-row.is-off .slider,
 .ical-slider-row.is-off .slider-component,
 .ical-slider-row.is-off .ical-slider-value {
 	display: none;
@@ -779,8 +795,11 @@ button.mod-cta.ical-sync-fail {
 
 .ical-pro-render-slot {
 	display: block;
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	margin: 0;
 	padding: 0;
-	border-top: none;
 }
 
 .ical-pro-render-slot .ical-pro-overview {
