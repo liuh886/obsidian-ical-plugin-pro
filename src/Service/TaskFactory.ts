@@ -2,6 +2,8 @@ import { Task } from "../Model/Task";
 import { TaskStatus } from "../Model/TaskStatus";
 import { TaskDate } from "../Model/TaskDate";
 import { Settings } from "../Model/Settings";
+import { captureTime } from "./CaptureTime";
+import { localCalendarDate } from "./CalendarDate";
 
 type ParsedTime = {
 	hours: number;
@@ -54,10 +56,13 @@ export function createTaskFromLine(
 
 	// Handle Internal Links
 	summary = parseInternalLinks(summary, settings.howToParseInternalLinks);
-	const parsedTime = parseTimeToken(summary);
+	const capture = captureTime(summary);
+	summary = capture.summary;
+	const parsedTime = capture.unresolved ? null : parseTimeToken(summary);
 
-	const dates: TaskDate[] = [];
+	const dates: TaskDate[] = capture.start && !capture.unresolved ? [{ name: "Start", date: capture.start }] : [];
 	let completedAtOverride: Date | null = null;
+	let invalidDate = false;
 
 	// Parse emoji dates
 	const datePatterns = [
@@ -70,8 +75,10 @@ export function createTaskFromLine(
 	for (const pattern of datePatterns) {
 		const regex = new RegExp(`${pattern.emoji}\\s*(\\d{4}-\\d{2}-\\d{2})`, "u");
 		const dateMatch = summary.match(regex);
-		if (dateMatch) {
-			const date = applyParsedTime(parseIsoDate(dateMatch[1]), parsedTime);
+		if (!capture.unresolved && dateMatch && (!capture.start || pattern.name === "Completion")) {
+			const day = localCalendarDate(dateMatch[1]);
+			if (!day) { invalidDate = true; continue; }
+			const date = applyParsedTime(day, parsedTime);
 			dates.push({ name: pattern.name, date });
 			if (pattern.name === "Completion") {
 				completedAtOverride = parseUtcDate(dateMatch[1]);
@@ -80,20 +87,25 @@ export function createTaskFromLine(
 		}
 	}
 
-	if (dateOverride && !dates.some((taskDate) => taskDate.name === "Due" || taskDate.name === "Start" || taskDate.name === "Scheduled")) {
+	if (dateOverride && !Number.isFinite(dateOverride.getTime())) invalidDate = true;
+	if (!invalidDate && !capture.unresolved && dateOverride && !dates.some((taskDate) => taskDate.name === "Due" || taskDate.name === "Start" || taskDate.name === "Scheduled")) {
 		dates.push({ name: "Due", date: applyParsedTime(dateOverride, parsedTime) });
 	}
 
-	if (dates.length === 0) {
+	if (!capture.unresolved && dates.length === 0) {
 		const genericDateMatch = summary.match(/(\d{4}-\d{2}-\d{2})/);
 		if (genericDateMatch) {
-			const date = applyParsedTime(parseIsoDate(genericDateMatch[1]), parsedTime);
-			dates.push({ name: "Due", date });
-			summary = summary.replace(genericDateMatch[0], "").trim();
+			const day = localCalendarDate(genericDateMatch[1]);
+			if (day) {
+				dates.push({ name: "Due", date: applyParsedTime(day, parsedTime) });
+				summary = summary.replace(genericDateMatch[0], "").trim();
+			}
+			else invalidDate = true;
 		}
 	}
 
-	if (parsedTime && dates.length > 0) {
+	if (invalidDate) { dates.length = 0; completedAtOverride = null; }
+	if (parsedTime && dates.length > 0 && !capture.start) {
 		// Use a more aggressive replacement for the time token to handle ranges like "09:00 - 10:30"
 		// If the token is followed by " - " and another time, we should probably remove that too
 		const rangeRegex = new RegExp(`${escapeRegExp(parsedTime.token)}\\s*-\\s*\\d{1,2}:\\d{2}\\b`, "i");
@@ -119,11 +131,14 @@ export function createTaskFromLine(
 	const completedAt = status === TaskStatus.Done
 		? completedAtOverride ?? normalizeCompletedAt(dates.find((taskDate) => taskDate.name === "Completion")?.date) ?? new Date()
 		: null;
-	const durationMinutes = parsedTime?.endHours !== undefined && parsedTime.endMinutes !== undefined
+	const durationMinutes = capture.start
+		? (capture.end ? (capture.end.getTime() - capture.start.getTime()) / 60000 : null)
+		: parsedTime?.endHours !== undefined && parsedTime.endMinutes !== undefined
 		? ((parsedTime.endHours * 60 + parsedTime.endMinutes) - (parsedTime.hours * 60 + parsedTime.minutes) + 24 * 60) % (24 * 60) || null
 		: null;
 
-	return new Task(status, dates, summary, fileUri, sourceKey, body, alarmOffset, priority.value, recurrenceRule, categories, completedAt, durationMinutes);
+	const explicitTime = capture.start ? capture.timed : parsedTime !== null;
+	return new Task(status, dates, summary, fileUri, sourceKey, body, alarmOffset, priority.value, recurrenceRule, categories, completedAt, durationMinutes, explicitTime, !!capture.start && !capture.timed && !capture.unresolved);
 }
 
 function escapeRegExp(string: string) {
@@ -266,6 +281,8 @@ function collectCategories(value: string): string[] {
 }
 
 function parseTimeToken(summary: string): ParsedTime | null {
+	// ISO dates and metadata are never clock ranges (e.g. 2026-10-07 => 10-07).
+	summary = summary.replace(/\d{4}-\d{2}-\d{2}/g, " ");
 	const timeRangeMatch = summary.match(/\b(\d{1,2})(?::(\d{2}))?\s*([ap]m)?\s*-\s*(\d{1,2})(?::(\d{2}))?\s*([ap]m)?\b/i);
 	if (timeRangeMatch) {
 		const start = normalizeTimeParts(timeRangeMatch[1], timeRangeMatch[2], timeRangeMatch[3]);
@@ -320,10 +337,6 @@ function applyParsedTime(baseDate: Date, parsedTime: ParsedTime | null): Date {
 	const nextDate = new Date(baseDate);
 	nextDate.setHours(parsedTime.hours, parsedTime.minutes, 0, 0);
 	return nextDate;
-}
-
-function parseIsoDate(value: string): Date {
-	return new Date(`${value}T00:00:00`);
 }
 
 function parseUtcDate(value: string): Date {

@@ -69,29 +69,28 @@ export class IcalService {
 
 	private addEventToBuilder(task: Task, dateStr: string | null, prependSummary: string, settings: Settings, builder: ICalBuilder, timezone: string): void {
 		if (dateStr === null) {
-			switch (settings.howToProcessMultipleDates) {
-				case "PreferStartDate":
-					this.processSingleEvent(task, task.hasA("Start") ? "Start" : "Due", prependSummary, settings, builder, timezone);
-					break;
-				case "CreateMultipleEvents":
-					if (task.hasA("Start")) this.processSingleEvent(task, "Start", "🛫 ", settings, builder, timezone);
-					if (task.hasA("Scheduled")) this.processSingleEvent(task, "Scheduled", "⏳ ", settings, builder, timezone);
-					if (task.hasA("Due")) this.processSingleEvent(task, "Due", "📅 ", settings, builder, timezone);
-					break;
-				default:
-					this.processSingleEvent(task, task.hasA("Due") ? "Due" : "Start", prependSummary, settings, builder, timezone);
-					break;
+			for (const name of this.getEventDateNames(task, settings)) {
+				const multiple = settings.howToProcessMultipleDates === "CreateMultipleEvents";
+				const prefix = multiple ? ({ Start: "🛫 ", Scheduled: "⏳ ", Due: "📅 " }[name] ?? "") : prependSummary;
+				this.processSingleEvent(task, name, prefix, settings, builder, timezone);
 			}
 		} else {
 			this.renderEvent(task, dateStr, true, prependSummary, settings, builder, timezone);
 		}
 	}
 
+	private getEventDateNames(task: Task, settings: Settings): string[] {
+		const names = settings.howToProcessMultipleDates === "PreferStartDate"
+			? ["Start", "Due", "Scheduled"] : ["Due", "Start", "Scheduled"];
+		const available = names.filter((name) => task.hasA(name));
+		return settings.howToProcessMultipleDates === "CreateMultipleEvents" ? available : available.slice(0, 1);
+	}
+
 	private processSingleEvent(task: Task, dateName: string, prepend: string, settings: Settings, builder: ICalBuilder, timezone: string) {
 		const rawDate = task.getRawDate(dateName);
 		if (!rawDate) return;
 
-		const hasTime = rawDate.getHours() !== 0 || rawDate.getMinutes() !== 0;
+		const hasTime = task.explicitTime || rawDate.getHours() !== 0 || rawDate.getMinutes() !== 0;
 		const format = hasTime ? "YYYYMMDD[T]HHmmss" : "YYYYMMDD";
 		const dateStr = task.getDate(dateName, format);
 
@@ -100,7 +99,8 @@ export class IcalService {
 
 	private renderEvent(task: Task, dateValue: string, hasTime: boolean, prepend: string, settings: Settings, builder: ICalBuilder, timezone: string, dateName = "Due") {
 		builder.beginEvent();
-		builder.addEventProperty("UID", task.getId(), false);
+		const multiple = settings.howToProcessMultipleDates === "CreateMultipleEvents" && this.getEventDateNames(task, settings).length > 1;
+		builder.addEventProperty("UID", multiple ? `${task.getId()}:${dateName}` : task.getId(), false);
 		builder.addEventProperty("DTSTAMP", this.getUtcTimestamp(), false);
 
 		const dateKey = hasTime ? `DTSTART;TZID=${timezone}` : "DTSTART;VALUE=DATE";
@@ -115,10 +115,18 @@ export class IcalService {
 		const description = this.getDescription(task, settings);
 		if (description) builder.addEventProperty("DESCRIPTION", description);
 		if (this.shouldIncludeLocation(settings)) builder.addEventProperty("LOCATION", task.getLocation());
-		const duration = task.getDurationMinutes();
+		const duration = task.getDurationMinutes() ?? 45;
 		if (hasTime && duration) {
 			const endDate = this.addMinutes(task.getRawDate(dateName), duration);
 			if (endDate) builder.addEventProperty(`DTEND;TZID=${timezone}`, this.formatDateTime(endDate), false);
+		}
+		if (!hasTime) {
+			const endDate = task.getRawDate(dateName);
+			if (endDate) {
+				const nextDay = new Date(endDate);
+				nextDay.setDate(nextDay.getDate() + 1);
+				builder.addEventProperty("DTEND;VALUE=DATE", this.formatDateTime(nextDay).slice(0, 8), false);
+			}
 		}
 
 		if (settings.enableAlarms && task.alarmOffset !== null) {
@@ -239,17 +247,17 @@ export class IcalService {
 
 	private getTaskBuckets(tasks: Task[], settings: Settings) {
 		const exportableTasks = tasks.filter((task) => this.hasExportableSummary(task));
-		const datedTasks = exportableTasks.filter((task) => task.hasAnyDate());
-		const timedTasks = datedTasks.filter((task) => task.hasTimedDate());
-		const untimedTasks = datedTasks.filter((task) => !task.hasTimedDate());
-		const floatingTasks = exportableTasks.filter((task) => !task.hasAnyDate());
+		const datedTasks = exportableTasks.filter((task) => this.getEventDateNames(task, settings).length > 0);
+		const timedTasks = datedTasks.filter((task) => task.hasTimedDate() || task.calendarDateOnly);
+		const untimedTasks = datedTasks.filter((task) => !task.hasTimedDate() && !task.calendarDateOnly);
+		const floatingTasks = exportableTasks.filter((task) => !datedTasks.includes(task));
 		const includeEvents = settings.includeEventsOrTodos === "EventsAndTodos" || settings.includeEventsOrTodos === "EventsOnly";
 		const includeTodos = settings.includeEventsOrTodos === "EventsAndTodos" || settings.includeEventsOrTodos === "TodosOnly";
 		const promoteUntimed = settings.datedTasksAsAllDayEvents && settings.includeEventsOrTodos === "EventsAndTodos";
 		const eventCount = includeEvents
 			? (settings.includeEventsOrTodos === "EventsAndTodos"
-				? timedTasks.length + (promoteUntimed ? untimedTasks.length : 0)
-				: datedTasks.length)
+				? [...timedTasks, ...(promoteUntimed ? untimedTasks : [])].reduce((count, task) => count + this.getEventDateNames(task, settings).length, 0)
+				: datedTasks.reduce((count, task) => count + this.getEventDateNames(task, settings).length, 0))
 			: 0;
 		const todoCount = includeTodos
 			? (settings.includeEventsOrTodos === "EventsAndTodos"
@@ -320,9 +328,7 @@ export class IcalService {
 			return null;
 		}
 
-		const nextDate = new Date(date);
-		nextDate.setMinutes(nextDate.getMinutes() + minutes);
-		return nextDate;
+		return new Date(date.getTime() + minutes * 60000);
 	}
 
 	private formatDateTime(date: Date): string {

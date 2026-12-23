@@ -1,4 +1,6 @@
 
+import { localCalendarDate } from "./CalendarDate";
+
 export interface HeadingReference {
 	heading: string;
 	position: {
@@ -28,7 +30,7 @@ export class HeadingsHelper {
 		const match = closestHeading.heading.match(dateRegex);
 		
 		if (match) {
-			return new Date(`${match[1]}T00:00:00`);
+			return localCalendarDate(match[1]);
 		}
 
 		return null;

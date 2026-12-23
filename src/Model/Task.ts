@@ -14,6 +14,8 @@ export class Task {
 	public categories: string[];
 	public completedAt: Date | null;
 	public durationMinutes: number | null;
+	public explicitTime: boolean;
+	public calendarDateOnly: boolean;
 	private stableId: string | null = null;
 
 	constructor(
@@ -29,6 +31,8 @@ export class Task {
 		categories: string[] = [],
 		completedAt: Date | null = null,
 		durationMinutes: number | null = null,
+		explicitTime = false,
+		calendarDateOnly = false,
 	) {
 		this.status = status;
 		this.dates = dates;
@@ -42,6 +46,8 @@ export class Task {
 		this.categories = categories;
 		this.completedAt = completedAt;
 		this.durationMinutes = durationMinutes;
+		this.explicitTime = explicitTime;
+		this.calendarDateOnly = calendarDateOnly;
 	}
 
 	public getId(): string {
@@ -74,6 +80,7 @@ export class Task {
 	}
 
 	public hasTimedDate(): boolean {
+		if (this.explicitTime && this.hasAnyDate()) return true;
 		return this.dates.some((taskDate) => {
 			const date = taskDate.date;
 			return date.getHours() !== 0 || date.getMinutes() !== 0 || date.getSeconds() !== 0;

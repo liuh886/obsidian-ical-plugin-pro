@@ -1,3 +1,9 @@
+> Capability Router Protocol
+> This file is a long-lived project state file.
+> Do not rewrite this file wholesale.
+> Only append new entries or edit explicitly conflicting fields after user confirmation.
+> If a request conflicts with existing content, surface the conflict first.
+
 # Product Roadmap
 
 This file tracks forward-looking work only. Historical re-architecture tasks have been completed and removed so the roadmap stays useful.

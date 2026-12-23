@@ -584,6 +584,14 @@ var TaskIdentityService = class {
   }
 };
 
+// src/Service/CalendarDate.ts
+function localCalendarDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = /* @__PURE__ */ new Date(`${value}T00:00:00`);
+  const actual = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return Number.isFinite(date.getTime()) && actual === value ? date : null;
+}
+
 // src/Service/HeadingsHelper.ts
 var HeadingsHelper = class {
   constructor(headings) {
@@ -602,7 +610,7 @@ var HeadingsHelper = class {
     const dateRegex = /\b(\d{4}-\d{2}-\d{2})\b/;
     const match = closestHeading.heading.match(dateRegex);
     if (match) {
-      return /* @__PURE__ */ new Date(`${match[1]}T00:00:00`);
+      return localCalendarDate(match[1]);
     }
     return null;
   }
@@ -690,54 +698,84 @@ var INDEX_REBUILD_SETTINGS = [
   "howToParseInternalLinks"
 ];
 var TaskIndexingService = class {
-  constructor(vault, metadataCache, taskIndex, taskFinder, taskIdentityService, taskFilterPolicy = new TaskFilterPolicy()) {
+  constructor(vault, taskIndex, taskFinder, taskIdentityService, taskFilterPolicy = new TaskFilterPolicy()) {
     __publicField(this, "vault", vault);
-    __publicField(this, "metadataCache", metadataCache);
     __publicField(this, "taskIndex", taskIndex);
     __publicField(this, "taskFinder", taskFinder);
     __publicField(this, "taskIdentityService", taskIdentityService);
     __publicField(this, "taskFilterPolicy", taskFilterPolicy);
     __publicField(this, "fileStats", /* @__PURE__ */ new Map());
+    __publicField(this, "generations", /* @__PURE__ */ new Map());
+    __publicField(this, "revision", 0);
   }
   async rebuild(settings) {
     logger().log("Rebuilding task index...");
-    this.taskIndex.clear();
+    const revision = this.revision;
+    const staged = /* @__PURE__ */ new Map();
     for (const file of this.vault.getMarkdownFiles()) {
-      await this.indexFile(file, settings);
+      const path = file.path;
+      const snapshot = await this.readSnapshot(file, path, settings);
+      if (snapshot) staged.set(path, snapshot);
     }
+    if (revision !== this.revision) throw new Error("Sources changed during index rebuild; retry required");
+    for (const path of this.fileStats.keys()) if (!staged.has(path)) this.taskIdentityService.removeFile(path);
+    this.taskIndex.clear();
+    this.fileStats.clear();
+    for (const [path, snapshot] of staged) this.commitSnapshot(path, snapshot);
   }
   async indexFile(file, settings) {
-    var _a, _b;
-    const sourceRule = this.getSourceRuleForFile(file.path, settings);
+    const path = file.path;
+    const generation = this.invalidateFile(path);
+    try {
+      const snapshot = await this.readSnapshot(file, path, settings);
+      if (file.path !== path || this.generations.get(path) !== generation) return;
+      if (snapshot) this.commitSnapshot(path, snapshot);
+      else {
+        this.taskIndex.removeFile(path);
+        this.fileStats.delete(path);
+      }
+    } catch (error) {
+      if (file.path !== path || this.generations.get(path) !== generation) return;
+      throw error;
+    }
+  }
+  invalidateFile(path) {
+    var _a;
+    const generation = ((_a = this.generations.get(path)) != null ? _a : 0) + 1;
+    this.generations.set(path, generation);
+    this.revision++;
+    return generation;
+  }
+  async readSnapshot(file, path, settings) {
+    var _a;
+    const sourceRule = this.getSourceRuleForFile(path, settings);
     if (!sourceRule) {
-      this.taskIndex.removeFile(file.path);
-      this.fileStats.delete(file.path);
-      return;
+      return null;
     }
-    const cache = this.metadataCache.getFileCache(file);
-    const fallbackContent = await this.vault.cachedRead(file);
-    const listItems = ((_a = cache == null ? void 0 : cache.listItems) == null ? void 0 : _a.length) ? cache.listItems : this.buildFallbackListItems(fallbackContent);
-    if (listItems.length === 0) {
-      this.taskIndex.removeFile(file.path);
-      this.fileStats.delete(file.path);
-      return;
-    }
-    const headings = ((_b = cache == null ? void 0 : cache.headings) == null ? void 0 : _b.length) ? new HeadingsHelper(cache.headings) : this.buildFallbackHeadings(fallbackContent);
-    const tasks = await this.taskFinder.findTasks(file, listItems, headings, settings);
-    const categories = this.getCategoriesForFile(file.path, sourceRule);
+    const content = this.vault.read ? await this.vault.read(file) : await this.vault.cachedRead(file);
+    const parsedContent = this.maskFencedBlocks(content);
+    const listItems = this.buildFallbackListItems(parsedContent);
+    const headings = this.buildFallbackHeadings(parsedContent);
+    const snapshotFile = { path, basename: (_a = path.split("/").pop()) == null ? void 0 : _a.replace(/\.md$/i, ""), vault: file.vault };
+    const tasks = await this.taskFinder.findTasks(snapshotFile, listItems, headings, settings, content);
+    const categories = this.getCategoriesForFile(path, sourceRule);
     tasks.forEach((task) => task.setCategories([.../* @__PURE__ */ new Set([...task.getCategories(), ...categories])]));
     const filterReport = this.taskFilterPolicy.applyWithReport(tasks, settings);
     const filteredTasks = filterReport.tasks;
-    this.fileStats.set(file.path, {
+    return { tasks: filteredTasks, stats: {
       discoveredTaskCount: tasks.length,
       filteredTaskCount: Math.max(tasks.length - filteredTasks.length, 0),
       exportedTaskCount: filteredTasks.length,
       filteredReasons: filterReport.reasons
-    });
-    this.taskIdentityService.assign(file.path, filteredTasks);
-    this.taskIndex.setTasks(file.path, filteredTasks);
+    } };
+  }
+  commitSnapshot(path, snapshot) {
+    this.taskIdentityService.assign(path, snapshot.tasks);
+    this.fileStats.set(path, snapshot.stats);
+    this.taskIndex.setTasks(path, snapshot.tasks);
   }
   removeFile(path) {
+    this.invalidateFile(path);
     this.taskIndex.removeFile(path);
     this.fileStats.delete(path);
     this.taskIdentityService.removeFile(path);
@@ -773,9 +811,35 @@ var TaskIndexingService = class {
     };
   }
   async renameFile(file, oldPath, settings) {
+    this.invalidateFile(oldPath);
     this.taskIndex.removeFile(oldPath);
+    this.fileStats.delete(oldPath);
     this.taskIdentityService.renameFile(oldPath, file.path);
     await this.indexFile(file, settings);
+  }
+  maskFencedBlocks(content) {
+    let fence = null;
+    let length = 0;
+    let frontmatter = false;
+    return content.split("\n").map((line, index) => {
+      if (index === 0 && line.replace(/^\uFEFF/, "").trim() === "---") {
+        frontmatter = true;
+        return "";
+      }
+      if (frontmatter) {
+        if (/^(?:---|\.\.\.)\s*$/.test(line)) frontmatter = false;
+        return "";
+      }
+      const match = line.replace(/^\s*(?:>\s*)+/, "").match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);
+      if (match) {
+        if (!fence) {
+          fence = match[1][0];
+          length = match[1].length;
+        } else if (match[1][0] === fence && match[1].length >= length && !match[2].trim()) fence = null;
+        return "";
+      }
+      return fence ? "" : line;
+    }).join("\n");
   }
   async handleSettingsChange(previous, next) {
     if (!INDEX_REBUILD_SETTINGS.some((key) => previous[key] !== next[key])) {
@@ -1044,35 +1108,35 @@ var IcalService = class {
     });
   }
   addEventToBuilder(task, dateStr, prependSummary, settings, builder, timezone) {
+    var _a;
     if (dateStr === null) {
-      switch (settings.howToProcessMultipleDates) {
-        case "PreferStartDate":
-          this.processSingleEvent(task, task.hasA("Start") ? "Start" : "Due", prependSummary, settings, builder, timezone);
-          break;
-        case "CreateMultipleEvents":
-          if (task.hasA("Start")) this.processSingleEvent(task, "Start", "\u{1F6EB} ", settings, builder, timezone);
-          if (task.hasA("Scheduled")) this.processSingleEvent(task, "Scheduled", "\u23F3 ", settings, builder, timezone);
-          if (task.hasA("Due")) this.processSingleEvent(task, "Due", "\u{1F4C5} ", settings, builder, timezone);
-          break;
-        default:
-          this.processSingleEvent(task, task.hasA("Due") ? "Due" : "Start", prependSummary, settings, builder, timezone);
-          break;
+      for (const name of this.getEventDateNames(task, settings)) {
+        const multiple = settings.howToProcessMultipleDates === "CreateMultipleEvents";
+        const prefix = multiple ? (_a = { Start: "\u{1F6EB} ", Scheduled: "\u23F3 ", Due: "\u{1F4C5} " }[name]) != null ? _a : "" : prependSummary;
+        this.processSingleEvent(task, name, prefix, settings, builder, timezone);
       }
     } else {
       this.renderEvent(task, dateStr, true, prependSummary, settings, builder, timezone);
     }
   }
+  getEventDateNames(task, settings) {
+    const names = settings.howToProcessMultipleDates === "PreferStartDate" ? ["Start", "Due", "Scheduled"] : ["Due", "Start", "Scheduled"];
+    const available = names.filter((name) => task.hasA(name));
+    return settings.howToProcessMultipleDates === "CreateMultipleEvents" ? available : available.slice(0, 1);
+  }
   processSingleEvent(task, dateName, prepend, settings, builder, timezone) {
     const rawDate = task.getRawDate(dateName);
     if (!rawDate) return;
-    const hasTime = rawDate.getHours() !== 0 || rawDate.getMinutes() !== 0;
+    const hasTime = task.explicitTime || rawDate.getHours() !== 0 || rawDate.getMinutes() !== 0;
     const format = hasTime ? "YYYYMMDD[T]HHmmss" : "YYYYMMDD";
     const dateStr = task.getDate(dateName, format);
     this.renderEvent(task, dateStr, hasTime, prepend, settings, builder, timezone, dateName);
   }
   renderEvent(task, dateValue, hasTime, prepend, settings, builder, timezone, dateName = "Due") {
+    var _a;
     builder.beginEvent();
-    builder.addEventProperty("UID", task.getId(), false);
+    const multiple = settings.howToProcessMultipleDates === "CreateMultipleEvents" && this.getEventDateNames(task, settings).length > 1;
+    builder.addEventProperty("UID", multiple ? `${task.getId()}:${dateName}` : task.getId(), false);
     builder.addEventProperty("DTSTAMP", this.getUtcTimestamp(), false);
     const dateKey = hasTime ? `DTSTART;TZID=${timezone}` : "DTSTART;VALUE=DATE";
     builder.addEventProperty(dateKey, dateValue, false);
@@ -1085,10 +1149,18 @@ var IcalService = class {
     const description = this.getDescription(task, settings);
     if (description) builder.addEventProperty("DESCRIPTION", description);
     if (this.shouldIncludeLocation(settings)) builder.addEventProperty("LOCATION", task.getLocation());
-    const duration = task.getDurationMinutes();
+    const duration = (_a = task.getDurationMinutes()) != null ? _a : 45;
     if (hasTime && duration) {
       const endDate = this.addMinutes(task.getRawDate(dateName), duration);
       if (endDate) builder.addEventProperty(`DTEND;TZID=${timezone}`, this.formatDateTime(endDate), false);
+    }
+    if (!hasTime) {
+      const endDate = task.getRawDate(dateName);
+      if (endDate) {
+        const nextDay = new Date(endDate);
+        nextDay.setDate(nextDay.getDate() + 1);
+        builder.addEventProperty("DTEND;VALUE=DATE", this.formatDateTime(nextDay).slice(0, 8), false);
+      }
     }
     if (settings.enableAlarms && task.alarmOffset !== null) {
       builder.addAlarm(task.alarmOffset, this.getSummary(task));
@@ -1170,14 +1242,14 @@ var IcalService = class {
   }
   getTaskBuckets(tasks, settings) {
     const exportableTasks = tasks.filter((task) => this.hasExportableSummary(task));
-    const datedTasks = exportableTasks.filter((task) => task.hasAnyDate());
-    const timedTasks = datedTasks.filter((task) => task.hasTimedDate());
-    const untimedTasks = datedTasks.filter((task) => !task.hasTimedDate());
-    const floatingTasks = exportableTasks.filter((task) => !task.hasAnyDate());
+    const datedTasks = exportableTasks.filter((task) => this.getEventDateNames(task, settings).length > 0);
+    const timedTasks = datedTasks.filter((task) => task.hasTimedDate() || task.calendarDateOnly);
+    const untimedTasks = datedTasks.filter((task) => !task.hasTimedDate() && !task.calendarDateOnly);
+    const floatingTasks = exportableTasks.filter((task) => !datedTasks.includes(task));
     const includeEvents = settings.includeEventsOrTodos === "EventsAndTodos" || settings.includeEventsOrTodos === "EventsOnly";
     const includeTodos = settings.includeEventsOrTodos === "EventsAndTodos" || settings.includeEventsOrTodos === "TodosOnly";
     const promoteUntimed = settings.datedTasksAsAllDayEvents && settings.includeEventsOrTodos === "EventsAndTodos";
-    const eventCount = includeEvents ? settings.includeEventsOrTodos === "EventsAndTodos" ? timedTasks.length + (promoteUntimed ? untimedTasks.length : 0) : datedTasks.length : 0;
+    const eventCount = includeEvents ? settings.includeEventsOrTodos === "EventsAndTodos" ? [...timedTasks, ...promoteUntimed ? untimedTasks : []].reduce((count, task) => count + this.getEventDateNames(task, settings).length, 0) : datedTasks.reduce((count, task) => count + this.getEventDateNames(task, settings).length, 0) : 0;
     const todoCount = includeTodos ? settings.includeEventsOrTodos === "EventsAndTodos" ? promoteUntimed ? floatingTasks.length : untimedTasks.length + floatingTasks.length : settings.isOnlyTasksWithoutDatesAreTodos ? floatingTasks.length : exportableTasks.length : 0;
     const todoReasons = [];
     if (includeTodos) {
@@ -1237,9 +1309,7 @@ var IcalService = class {
     if (!date || !minutes) {
       return null;
     }
-    const nextDate = new Date(date);
-    nextDate.setMinutes(nextDate.getMinutes() + minutes);
-    return nextDate;
+    return new Date(date.getTime() + minutes * 6e4);
   }
   formatDateTime(date) {
     const year = date.getFullYear();
@@ -1257,7 +1327,7 @@ var IcalService = class {
 
 // src/Model/Task.ts
 var Task = class {
-  constructor(status, dates, summary, fileUri, sourceKey, body = "", alarmOffset = null, priority = null, recurrenceRule = null, categories = [], completedAt = null, durationMinutes = null) {
+  constructor(status, dates, summary, fileUri, sourceKey, body = "", alarmOffset = null, priority = null, recurrenceRule = null, categories = [], completedAt = null, durationMinutes = null, explicitTime = false, calendarDateOnly = false) {
     __publicField(this, "status");
     __publicField(this, "dates");
     __publicField(this, "summary");
@@ -1271,6 +1341,8 @@ var Task = class {
     __publicField(this, "categories");
     __publicField(this, "completedAt");
     __publicField(this, "durationMinutes");
+    __publicField(this, "explicitTime");
+    __publicField(this, "calendarDateOnly");
     __publicField(this, "stableId", null);
     this.status = status;
     this.dates = dates;
@@ -1284,6 +1356,8 @@ var Task = class {
     this.categories = categories;
     this.completedAt = completedAt;
     this.durationMinutes = durationMinutes;
+    this.explicitTime = explicitTime;
+    this.calendarDateOnly = calendarDateOnly;
   }
   getId() {
     if (this.stableId) {
@@ -1310,6 +1384,7 @@ var Task = class {
     return this.dates.length > 0;
   }
   hasTimedDate() {
+    if (this.explicitTime && this.hasAnyDate()) return true;
     return this.dates.some((taskDate) => {
       const date = taskDate.date;
       return date.getHours() !== 0 || date.getMinutes() !== 0 || date.getSeconds() !== 0;
@@ -1384,6 +1459,95 @@ function formatTaskDate(date, format) {
   }
 }
 
+// src/Service/LegacyCaptureAdapter.ts
+function parseLegacyBeijingCapture(cleaned) {
+  var _a, _b, _c;
+  const legacy = cleaned.match(/(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日[，,\s]*北京时间\s*(上午|下午|中午)?\s*(\d{1,2})[:：](\d{2})(?![\d:：])/);
+  if (!legacy) return { summary: cleaned.trim(), start: null, end: null, timed: false, unresolved: false };
+  let hour = Number(legacy[5]);
+  if (legacy[4] === "\u4E0A\u5348" && hour > 11 || legacy[4] === "\u4E2D\u5348" && hour !== 12) {
+    return { summary: cleaned.trim(), start: null, end: null, timed: false, unresolved: true };
+  }
+  if (legacy[4] === "\u4E0B\u5348" && hour > 0 && hour < 12) hour += 12;
+  const [year, month, day] = legacy.slice(1, 4).map(Number);
+  const minute = Number(legacy[6]);
+  const local = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  if (hour > 23 || minute > 59 || local.getUTCFullYear() !== year || local.getUTCMonth() !== month - 1 || local.getUTCDate() !== day) {
+    return { summary: cleaned.trim(), start: null, end: null, timed: false, unresolved: true };
+  }
+  const start = new Date(local.getTime() - 8 * 36e5);
+  const tail = cleaned.slice(((_a = legacy.index) != null ? _a : 0) + legacy[0].length);
+  let end = null;
+  const range = tail.match(/^\s*(?:-|–|~|～|至|到)\s*(上午|下午|中午)?\s*(\d{1,2})[:：](\d{2})(?![\d:：])/);
+  if (range) {
+    let endHour = Number(range[2]);
+    const endMinute = Number(range[3]);
+    const period = (_b = range[1]) != null ? _b : legacy[4];
+    if (period === "\u4E0B\u5348" && endHour > 0 && endHour < 12) endHour += 12;
+    if (endHour > 23 || endMinute > 59 || period === "\u4E0A\u5348" && endHour > 11 || period === "\u4E2D\u5348" && endHour !== 12 || /结束|持续|时长|小时|分钟|\d{1,2}[:：]\d{2}|\d{4}[年/-]\d/.test(tail.slice(range[0].length))) {
+      return { summary: cleaned.trim(), start: null, end: null, timed: false, unresolved: true };
+    }
+    end = new Date(Date.UTC(year, month - 1, day, endHour, endMinute) - 8 * 36e5);
+    if (end < start) {
+      if (hour < 18 || endHour > 6) {
+        return { summary: cleaned.trim(), start: null, end: null, timed: false, unresolved: true };
+      }
+      end = new Date(end.getTime() + 864e5);
+    }
+    if (end.getTime() === start.getTime()) {
+      return { summary: cleaned.trim(), start: null, end: null, timed: false, unresolved: true };
+    }
+  } else if (/结束|持续|时长|小时|分钟|\d{1,2}[:：]\d{2}|\d{4}[年/-]\d/.test(tail)) {
+    return { summary: cleaned.trim(), start: null, end: null, timed: false, unresolved: true };
+  }
+  const withoutCapture = cleaned.replace(/^⏳\s*\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}\s*/, "");
+  return {
+    summary: withoutCapture.replace(legacy[0], "").replace((_c = range == null ? void 0 : range[0]) != null ? _c : /$^/, "").trim(),
+    start,
+    end,
+    timed: true,
+    unresolved: false
+  };
+}
+
+// src/Service/CaptureTime.ts
+function captureTime(summary) {
+  const unresolved = /\[calendar::\s*unresolved\s*\]/.test(summary);
+  summary = summary.replace(/\[calendar::\s*unresolved\s*\]/g, "");
+  const values = /* @__PURE__ */ new Map();
+  const cleaned = summary.replace(/\[(created|start|end)::\s*([^\]]*)\]/g, (_token, key, value) => {
+    var _a;
+    values.set(key, [...(_a = values.get(key)) != null ? _a : [], value.trim()]);
+    return "";
+  });
+  const parse = (key) => {
+    const entries = values.get(key);
+    if (!entries || entries.length !== 1 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})$/.test(entries[0])) return null;
+    const date = new Date(entries[0]);
+    if (!Number.isFinite(date.getTime())) return null;
+    const offset = entries[0].match(/([+-])(\d{2}):(\d{2})$/);
+    const offsetMinutes = offset ? (Number(offset[2]) * 60 + Number(offset[3])) * (offset[1] === "+" ? 1 : -1) : 0;
+    const wall = new Date(date.getTime() + offsetMinutes * 6e4).toISOString();
+    const inputWall = entries[0].replace(/(?:Z|[+-]\d{2}:\d{2})$/, "");
+    return wall.startsWith(inputWall.length === 16 ? `${inputWall}:00` : inputWall) ? date : null;
+  };
+  if (unresolved) return { summary: cleaned.trim(), start: null, end: null, timed: false, unresolved: true };
+  if (values.has("start")) {
+    const entries = values.get(keyOrStart(values));
+    const dateOnly = entries.length === 1 && /^\d{4}-\d{2}-\d{2}$/.test(entries[0]);
+    const candidate = dateOnly ? /* @__PURE__ */ new Date(`${entries[0]}T00:00:00`) : parse("start");
+    const validDay = !dateOnly || candidate && `${candidate.getFullYear()}-${String(candidate.getMonth() + 1).padStart(2, "0")}-${String(candidate.getDate()).padStart(2, "0")}` === entries[0];
+    const start = candidate && Number.isFinite(candidate.getTime()) && validDay ? candidate : null;
+    const end = parse("end");
+    const validEnd = start && end && end > start ? end : null;
+    return { summary: cleaned.trim(), start, end: validEnd, timed: !dateOnly && start !== null, unresolved: !start || values.has("end") && !validEnd };
+  }
+  return parseLegacyBeijingCapture(cleaned);
+}
+function keyOrStart(_values) {
+  return "start";
+}
+
 // src/Service/TaskFactory.ts
 function createTaskFromLine(line, fileUri, sourceKey, dateOverride, body, settings) {
   var _a, _b;
@@ -1413,9 +1577,12 @@ ${body}`);
   }
   summary = summary.replace(/\*\*|__/g, "").replace(/\*|_/g, "");
   summary = parseInternalLinks(summary, settings.howToParseInternalLinks);
-  const parsedTime = parseTimeToken(summary);
-  const dates = [];
+  const capture = captureTime(summary);
+  summary = capture.summary;
+  const parsedTime = capture.unresolved ? null : parseTimeToken(summary);
+  const dates = capture.start && !capture.unresolved ? [{ name: "Start", date: capture.start }] : [];
   let completedAtOverride = null;
+  let invalidDate = false;
   const datePatterns = [
     { name: "Due", emoji: "\u{1F4C5}" },
     { name: "Scheduled", emoji: "\u23F3" },
@@ -1425,8 +1592,13 @@ ${body}`);
   for (const pattern of datePatterns) {
     const regex = new RegExp(`${pattern.emoji}\\s*(\\d{4}-\\d{2}-\\d{2})`, "u");
     const dateMatch = summary.match(regex);
-    if (dateMatch) {
-      const date = applyParsedTime(parseIsoDate(dateMatch[1]), parsedTime);
+    if (!capture.unresolved && dateMatch && (!capture.start || pattern.name === "Completion")) {
+      const day = localCalendarDate(dateMatch[1]);
+      if (!day) {
+        invalidDate = true;
+        continue;
+      }
+      const date = applyParsedTime(day, parsedTime);
       dates.push({ name: pattern.name, date });
       if (pattern.name === "Completion") {
         completedAtOverride = parseUtcDate(dateMatch[1]);
@@ -1434,18 +1606,25 @@ ${body}`);
       summary = summary.replace(dateMatch[0], "").trim();
     }
   }
-  if (dateOverride && !dates.some((taskDate) => taskDate.name === "Due" || taskDate.name === "Start" || taskDate.name === "Scheduled")) {
+  if (dateOverride && !Number.isFinite(dateOverride.getTime())) invalidDate = true;
+  if (!invalidDate && !capture.unresolved && dateOverride && !dates.some((taskDate) => taskDate.name === "Due" || taskDate.name === "Start" || taskDate.name === "Scheduled")) {
     dates.push({ name: "Due", date: applyParsedTime(dateOverride, parsedTime) });
   }
-  if (dates.length === 0) {
+  if (!capture.unresolved && dates.length === 0) {
     const genericDateMatch = summary.match(/(\d{4}-\d{2}-\d{2})/);
     if (genericDateMatch) {
-      const date = applyParsedTime(parseIsoDate(genericDateMatch[1]), parsedTime);
-      dates.push({ name: "Due", date });
-      summary = summary.replace(genericDateMatch[0], "").trim();
+      const day = localCalendarDate(genericDateMatch[1]);
+      if (day) {
+        dates.push({ name: "Due", date: applyParsedTime(day, parsedTime) });
+        summary = summary.replace(genericDateMatch[0], "").trim();
+      } else invalidDate = true;
     }
   }
-  if (parsedTime && dates.length > 0) {
+  if (invalidDate) {
+    dates.length = 0;
+    completedAtOverride = null;
+  }
+  if (parsedTime && dates.length > 0 && !capture.start) {
     const rangeRegex = new RegExp(`${escapeRegExp(parsedTime.token)}\\s*-\\s*\\d{1,2}:\\d{2}\\b`, "i");
     const rangeMatch = summary.match(rangeRegex);
     if (rangeMatch) {
@@ -1463,8 +1642,9 @@ ${body}`);
     if (isOld) return null;
   }
   const completedAt = status === "Done" /* Done */ ? (_b = completedAtOverride != null ? completedAtOverride : normalizeCompletedAt((_a = dates.find((taskDate) => taskDate.name === "Completion")) == null ? void 0 : _a.date)) != null ? _b : /* @__PURE__ */ new Date() : null;
-  const durationMinutes = (parsedTime == null ? void 0 : parsedTime.endHours) !== void 0 && parsedTime.endMinutes !== void 0 ? (parsedTime.endHours * 60 + parsedTime.endMinutes - (parsedTime.hours * 60 + parsedTime.minutes) + 24 * 60) % (24 * 60) || null : null;
-  return new Task(status, dates, summary, fileUri, sourceKey, body, alarmOffset, priority.value, recurrenceRule, categories, completedAt, durationMinutes);
+  const durationMinutes = capture.start ? capture.end ? (capture.end.getTime() - capture.start.getTime()) / 6e4 : null : (parsedTime == null ? void 0 : parsedTime.endHours) !== void 0 && parsedTime.endMinutes !== void 0 ? (parsedTime.endHours * 60 + parsedTime.endMinutes - (parsedTime.hours * 60 + parsedTime.minutes) + 24 * 60) % (24 * 60) || null : null;
+  const explicitTime = capture.start ? capture.timed : parsedTime !== null;
+  return new Task(status, dates, summary, fileUri, sourceKey, body, alarmOffset, priority.value, recurrenceRule, categories, completedAt, durationMinutes, explicitTime, !!capture.start && !capture.timed && !capture.unresolved);
 }
 function escapeRegExp(string) {
   return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1587,6 +1767,7 @@ function collectCategories(value) {
   return [...categories];
 }
 function parseTimeToken(summary) {
+  summary = summary.replace(/\d{4}-\d{2}-\d{2}/g, " ");
   const timeRangeMatch = summary.match(/\b(\d{1,2})(?::(\d{2}))?\s*([ap]m)?\s*-\s*(\d{1,2})(?::(\d{2}))?\s*([ap]m)?\b/i);
   if (timeRangeMatch) {
     const start = normalizeTimeParts(timeRangeMatch[1], timeRangeMatch[2], timeRangeMatch[3]);
@@ -1631,9 +1812,6 @@ function applyParsedTime(baseDate, parsedTime) {
   nextDate.setHours(parsedTime.hours, parsedTime.minutes, 0, 0);
   return nextDate;
 }
-function parseIsoDate(value) {
-  return /* @__PURE__ */ new Date(`${value}T00:00:00`);
-}
 function parseUtcDate(value) {
   const [year, month, day] = value.split("-").map((part) => parseInt(part, 10));
   return new Date(Date.UTC(year, month - 1, day, 0, 0, 0));
@@ -1658,13 +1836,13 @@ var TaskFinder = class {
     __publicField(this, "vault");
     this.vault = vault;
   }
-  async findTasks(file, listItemsCache, headings, settings) {
-    const fileCachedContent = await this.vault.cachedRead(file);
+  async findTasks(file, listItemsCache, headings, settings, content) {
+    const fileCachedContent = content != null ? content : await this.vault.cachedRead(file);
     const lines = fileCachedContent.split("\n");
     const fileUri = `obsidian://open?vault=${encodeURIComponent(file.vault.getName())}&file=${encodeURIComponent(file.path)}`;
     const fileDate = this.getDateFromFileName(file);
     const isTaskLine = (line) => /(\*|\+|-)\s*\[.?]\s*/.test(this.normalizeTaskLine(line));
-    const taskPositions = listItemsCache.map((item) => item.position.start.line).filter((lineNo) => isTaskLine(lines[lineNo]));
+    const taskPositions = listItemsCache.map((item) => item.position.start.line).filter((lineNo) => typeof lines[lineNo] === "string" && isTaskLine(lines[lineNo]));
     const results = [];
     for (let i = 0; i < taskPositions.length; i++) {
       const startLine = taskPositions[i];
@@ -1719,7 +1897,7 @@ var TaskFinder = class {
     var _a, _b;
     const fileWithBaseName = file;
     const fileName = fileWithBaseName.basename ? String(fileWithBaseName.basename) : (_b = (_a = file.path.split("/").pop()) == null ? void 0 : _a.replace(/\.md$/i, "")) != null ? _b : "";
-    return /^\d{4}-\d{2}-\d{2}$/.test(fileName) ? /* @__PURE__ */ new Date(`${fileName}T00:00:00`) : null;
+    return localCalendarDate(fileName);
   }
   normalizeTaskLine(line) {
     return line.replace(/^\s*(?:>\s*)+/, "");
@@ -2617,6 +2795,25 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
     __publicField(this, "syncIntervalId", null);
     __publicField(this, "fileUpdateFlushId", null);
     __publicField(this, "settingsSaveId", null);
+    __publicField(this, "changeSyncId", null);
+    __publicField(this, "activeSync", null);
+    __publicField(this, "syncAgain", false);
+    __publicField(this, "activeIndexFlush", null);
+    __publicField(this, "fileFlushFailures", 0);
+    __publicField(this, "indexChanged", false);
+    __publicField(this, "indexReady", false);
+    __publicField(this, "activeRebuild", null);
+    __publicField(this, "stopped", false);
+    __publicField(this, "startupRetryId", null);
+    __publicField(this, "startupFailures", 0);
+    __publicField(this, "fileGenerations", /* @__PURE__ */ new Map());
+  }
+  onunload() {
+    this.stopped = true;
+    if (this.startupRetryId !== null) window.clearTimeout(this.startupRetryId);
+    if (this.changeSyncId !== null) window.clearTimeout(this.changeSyncId);
+    if (this.fileUpdateFlushId !== null) window.clearTimeout(this.fileUpdateFlushId);
+    if (this.settingsSaveId !== null) window.clearTimeout(this.settingsSaveId);
   }
   async onload() {
     await this.loadSettings();
@@ -2625,7 +2822,6 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
     this.taskFinder = new TaskFinder(this.app.vault);
     this.taskIndexService = new TaskIndexingService(
       this.app.vault,
-      this.app.metadataCache,
       this.taskIndex,
       this.taskFinder,
       this.taskIdentityService
@@ -2638,15 +2834,15 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
     this.registerUi();
     this.registerCommands();
     this.app.workspace.onLayoutReady(() => {
+      if (this.stopped) return;
       this.runAsync(async () => {
-        await this.rebuildIndex();
         this.syncIntervalId = this.syncAutomationService.configurePeriodicSync(
           this.settings,
           () => this.saveCalendar(),
           (intervalId) => this.registerInterval(intervalId),
           this.syncIntervalId
         );
-        await this.syncAutomationService.runStartupSyncIfReady(this.settings, () => this.saveCalendar());
+        await this.initializeStartup();
       });
     });
   }
@@ -2669,32 +2865,103 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
     }
   }
   async rebuildIndex() {
-    await this.taskIndexService.rebuild(this.settings);
-    await this.saveSettings();
+    if (this.activeRebuild) return this.activeRebuild;
+    this.indexReady = false;
+    this.activeRebuild = (async () => {
+      if (this.activeIndexFlush) await this.activeIndexFlush;
+      if (this.stopped) return;
+      await this.taskIndexService.rebuild(this.settings);
+      if (this.stopped) return;
+      this.indexReady = true;
+      await this.saveSettings();
+    })();
+    try {
+      await this.activeRebuild;
+    } finally {
+      this.activeRebuild = null;
+    }
+  }
+  async initializeStartup() {
+    try {
+      await this.rebuildIndex();
+      if (this.stopped) return;
+      this.startupFailures = 0;
+      await this.syncAutomationService.runStartupSyncIfReady(this.settings, () => this.saveCalendar());
+    } catch (error) {
+      this.lastSyncStatus = "Failed";
+      this.lastSyncMessage = `Index rebuild failed; automatic retry pending: ${ErrorHelper.get(error)}`;
+      if (!this.stopped && ++this.startupFailures <= 3) {
+        this.startupRetryId = window.setTimeout(() => {
+          this.startupRetryId = null;
+          this.runAsync(() => this.initializeStartup());
+        }, 1e3 * this.startupFailures);
+      }
+      logger().error(this.lastSyncMessage);
+    }
   }
   updateFileInIndex(file) {
-    if (!(file instanceof import_obsidian9.TFile)) return;
+    if (this.stopped || !(file instanceof import_obsidian9.TFile)) return;
+    this.invalidatePendingFile(file.path);
+    this.taskIndexService.invalidateFile(file.path);
+    this.fileFlushFailures = 0;
     this.pendingFileUpdates.set(file.path, file);
     this.schedulePendingFileIndexFlush();
   }
   removeFileFromIndex(file) {
+    if (this.stopped) return;
     if (file instanceof import_obsidian9.TFile) {
+      this.invalidatePendingFile(file.path);
+      const before = this.indexFingerprint();
       this.pendingFileUpdates.delete(file.path);
       this.taskIndexService.removeFile(file.path);
       this.scheduleSettingsSave();
+      if (before !== this.indexFingerprint()) this.scheduleChangeSync();
     }
   }
   async renameFileInIndex(file, oldPath) {
-    if (!(file instanceof import_obsidian9.TFile)) return;
+    if (this.stopped || !(file instanceof import_obsidian9.TFile)) return;
+    this.invalidatePendingFile(oldPath);
+    this.invalidatePendingFile(file.path);
+    const before = this.indexFingerprint();
     this.pendingFileUpdates.delete(oldPath);
     this.pendingFileUpdates.delete(file.path);
     await this.taskIndexService.renameFile(file, oldPath, this.settings);
     this.scheduleSettingsSave();
+    if (before !== this.indexFingerprint()) this.scheduleChangeSync();
   }
   async saveCalendar() {
+    if (this.stopped) return;
+    if (this.changeSyncId !== null) {
+      window.clearTimeout(this.changeSyncId);
+      this.changeSyncId = null;
+    }
+    if (this.activeSync) {
+      this.syncAgain = true;
+      return this.activeSync;
+    }
+    this.activeSync = (async () => {
+      do {
+        this.syncAgain = false;
+        await this.performCalendarSync();
+      } while (this.syncAgain);
+    })();
+    try {
+      await this.activeSync;
+    } finally {
+      this.activeSync = null;
+    }
+  }
+  async performCalendarSync() {
     const timestamp = /* @__PURE__ */ new Date();
     try {
+      if (!this.indexReady || this.activeRebuild) await this.rebuildIndex();
+      if (this.stopped) return;
       await this.flushPendingFileUpdates();
+      if (this.stopped) return;
+      if (this.changeSyncId !== null) {
+        window.clearTimeout(this.changeSyncId);
+        this.changeSyncId = null;
+      }
       const readiness = this.syncReadinessService.evaluate(this.settings);
       if (!readiness.ready) {
         throw new Error(readiness.issues.join(" "));
@@ -2810,9 +3077,21 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
     }
   }
   runAsync(task) {
-    void task();
+    void task().catch((error) => logger().error(`iCal Pro: ${ErrorHelper.get(error)}`));
+  }
+  indexFingerprint() {
+    return JSON.stringify(this.taskIndexService.getAllTasks().map((task) => [task.sourceKey, task.body]));
+  }
+  scheduleChangeSync() {
+    if (this.stopped || !this.settings.isPeriodicSaveEnabled || !this.syncReadinessService.evaluate(this.settings).ready) return;
+    if (this.changeSyncId !== null) window.clearTimeout(this.changeSyncId);
+    this.changeSyncId = window.setTimeout(() => {
+      this.changeSyncId = null;
+      this.runAsync(() => this.saveCalendar());
+    }, 1200);
   }
   schedulePendingFileIndexFlush(delay = 250) {
+    if (this.stopped) return;
     if (this.fileUpdateFlushId !== null) {
       window.clearTimeout(this.fileUpdateFlushId);
     }
@@ -2826,17 +3105,53 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
       window.clearTimeout(this.fileUpdateFlushId);
       this.fileUpdateFlushId = null;
     }
-    if (this.pendingFileUpdates.size === 0) {
-      return;
+    if (this.activeIndexFlush) return this.activeIndexFlush;
+    if (this.activeRebuild) await this.activeRebuild;
+    if (this.stopped) return;
+    if (this.pendingFileUpdates.size === 0) return;
+    this.activeIndexFlush = this.drainFileUpdates();
+    try {
+      await this.activeIndexFlush;
+    } finally {
+      this.activeIndexFlush = null;
     }
-    const files = [...this.pendingFileUpdates.values()];
-    this.pendingFileUpdates.clear();
-    for (const file of files) {
-      await this.taskIndexService.indexFile(file, this.settings);
+  }
+  async drainFileUpdates() {
+    while (this.pendingFileUpdates.size > 0) {
+      const files = [...this.pendingFileUpdates.entries()].map(([path, file]) => ({ path, file, generation: this.fileGenerations.get(path) }));
+      const before = this.indexFingerprint();
+      this.pendingFileUpdates.clear();
+      for (let index = 0; index < files.length; index++) {
+        try {
+          const current = files[index];
+          if (this.stopped || current.file.path !== current.path || this.fileGenerations.get(current.path) !== current.generation) continue;
+          await this.taskIndexService.indexFile(current.file, this.settings);
+          if (this.stopped) return;
+        } catch (error) {
+          for (const current of files.slice(index)) {
+            if (!this.stopped && current.file.path === current.path && this.fileGenerations.get(current.path) === current.generation && !this.pendingFileUpdates.has(current.path)) this.pendingFileUpdates.set(current.path, current.file);
+          }
+          this.indexChanged || (this.indexChanged = before !== this.indexFingerprint());
+          this.fileFlushFailures++;
+          if (this.fileFlushFailures <= 3) this.schedulePendingFileIndexFlush(500 * this.fileFlushFailures);
+          throw error;
+        }
+      }
+      this.indexChanged || (this.indexChanged = before !== this.indexFingerprint());
+      await this.saveSettings();
     }
-    await this.saveSettings();
+    this.fileFlushFailures = 0;
+    if (this.indexChanged) {
+      this.indexChanged = false;
+      this.scheduleChangeSync();
+    }
+  }
+  invalidatePendingFile(path) {
+    var _a;
+    this.fileGenerations.set(path, ((_a = this.fileGenerations.get(path)) != null ? _a : 0) + 1);
   }
   scheduleSettingsSave(delay = 100) {
+    if (this.stopped) return;
     if (this.settingsSaveId !== null) {
       window.clearTimeout(this.settingsSaveId);
     }
@@ -2852,6 +3167,7 @@ var ObsidianIcalPlugin = class extends import_obsidian9.Plugin {
     this.syncHistory = this.settingsStore.loadSyncHistory(raw);
   }
   async saveSettings() {
+    if (this.stopped) return;
     await this.settingsStore.save(this.settings, this.taskIndexService.getTaskIdentityState(), this.syncHistory);
     logger(this.settings.isDebug);
   }

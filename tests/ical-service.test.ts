@@ -114,11 +114,11 @@ test("DTEND: computed from duration for timed task with time range", () => {
 	assert.match(cal, /DTEND;TZID=[^:]+:20260615T103000/);
 });
 
-test("DTEND: no DTEND when no duration", () => {
+test("DTEND: timed events default to 45 minutes when no duration", () => {
 	const task = makeTask("- [ ] 09:00 Meeting", new Date("2026-06-15T00:00:00"));
 	assert.ok(task);
 	const cal = ical([task], { ...DEFAULT_SETTINGS, includeEventsOrTodos: "EventsOnly" });
-	assert.doesNotMatch(cal, /DTEND/);
+	assert.match(cal, /DTEND;TZID=[^:]+:20260615T094500/);
 });
 
 // ─── DUE (VTODO) ─────────────────────────────────────────────────────────────

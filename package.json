@@ -12,7 +12,8 @@
     "test": "node ./node_modules/tsx/dist/cli.mjs --test tests/*.test.ts",
     "test:smoke": "node ./node_modules/tsx/dist/cli.mjs --test tests/*.test.ts",
     "test:reviewbot": "node ./node_modules/tsx/dist/cli.mjs --test scripts/reviewbot-tests.ts",
-    "validate": "npm run typecheck && npm run typecheck:tests && npm run lint && npm run test && npm run build",
+    "validate": "npm run typecheck && npm run typecheck:tests && npm run lint && npm run test && npm run build && npm run test:automation",
+    "test:automation": "node tests/source-change-check.cjs",
     "typecheck:tests": "node ./node_modules/typescript/bin/tsc -p tsconfig.test.json -noEmit"
   },
   "keywords": [

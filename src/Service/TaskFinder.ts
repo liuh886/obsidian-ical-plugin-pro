@@ -3,6 +3,7 @@ import { Task } from "../Model/Task";
 import { Settings } from "../Model/Settings";
 import { createTaskFromLine } from "./TaskFactory";
 import { HeadingsHelper } from "./HeadingsHelper";
+import { localCalendarDate } from "./CalendarDate";
 
 type TaskLineReference = {
 	position: {
@@ -19,8 +20,8 @@ export class TaskFinder {
 		this.vault = vault;
 	}
 
-	public async findTasks(file: TFile, listItemsCache: TaskLineReference[], headings: HeadingsHelper | null, settings: Settings): Promise<Task[]> {
-		const fileCachedContent = await this.vault.cachedRead(file);
+	public async findTasks(file: TFile, listItemsCache: TaskLineReference[], headings: HeadingsHelper | null, settings: Settings, content?: string): Promise<Task[]> {
+		const fileCachedContent = content ?? await this.vault.cachedRead(file);
 		const lines = fileCachedContent.split("\n");
 		const fileUri = `obsidian://open?vault=${encodeURIComponent(file.vault.getName())}&file=${encodeURIComponent(file.path)}`;
 		const fileDate = this.getDateFromFileName(file);
@@ -28,7 +29,7 @@ export class TaskFinder {
 		const isTaskLine = (line: string) => /(\*|\+|-)\s*\[.?]\s*/.test(this.normalizeTaskLine(line));
 		const taskPositions = listItemsCache
 			.map((item) => item.position.start.line)
-			.filter((lineNo) => isTaskLine(lines[lineNo]));
+			.filter((lineNo) => typeof lines[lineNo] === "string" && isTaskLine(lines[lineNo]));
 
 		const results: Task[] = [];
 
@@ -107,7 +108,7 @@ export class TaskFinder {
 		const fileName = fileWithBaseName.basename
 			? String(fileWithBaseName.basename)
 			: file.path.split("/").pop()?.replace(/\.md$/i, "") ?? "";
-		return /^\d{4}-\d{2}-\d{2}$/.test(fileName) ? new Date(`${fileName}T00:00:00`) : null;
+		return localCalendarDate(fileName);
 	}
 
 	private normalizeTaskLine(line: string): string {

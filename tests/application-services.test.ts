@@ -410,12 +410,6 @@ test("TaskIndexingService applies source rules", async () => {
 			getMarkdownFiles: () => [],
 			cachedRead: async () => "- [ ] Keep me #calendar\n- [ ] Ignore me",
 		} as never,
-		{
-			getFileCache: () => ({
-				listItems: [{ position: { start: { line: 0 } } }, { position: { start: { line: 1 } } }],
-				headings: [],
-			}),
-		} as never,
 		taskIndex,
 		{
 			findTasks: async () => [
@@ -469,12 +463,6 @@ test("TaskIndexingService applies source-rule categories without losing tag cate
 			cachedRead: async () => "- [ ] 09:30 Team sync #ops",
 			getMarkdownFiles: () => [],
 		} as never,
-		{
-			getFileCache: () => ({
-				listItems: [{ position: { start: { line: 0 } } }],
-				headings: [],
-			}),
-		} as never,
 		taskIndex,
 		taskFinder,
 		new TaskIdentityService(),
@@ -515,16 +503,6 @@ test("TaskIndexingService owns global and tag filter policy", async () => {
 			].join("\n"),
 			getMarkdownFiles: () => [],
 		} as never,
-		{
-			getFileCache: () => ({
-				listItems: [
-					{ position: { start: { line: 0 } } },
-					{ position: { start: { line: 1 } } },
-					{ position: { start: { line: 2 } } },
-				],
-				headings: [],
-			}),
-		} as never,
 		taskIndex,
 		taskFinder,
 		new TaskIdentityService(),
@@ -562,12 +540,6 @@ test("TaskIndexingService applies category include and exclude filters", async (
 			cachedRead: async () => "- [ ] 09:30 Team sync #ops",
 			getMarkdownFiles: () => [],
 		} as never,
-		{
-			getFileCache: () => ({
-				listItems: [{ position: { start: { line: 0 } } }],
-				headings: [],
-			}),
-		} as never,
 		taskIndex,
 		taskFinder,
 		new TaskIdentityService(),
@@ -602,12 +574,6 @@ test("TaskIndexingService ignores legacy rootPath when source rules are present"
 			cachedRead: async () => "- [ ] Visible task #task",
 			getMarkdownFiles: () => [],
 		} as never,
-		{
-			getFileCache: () => ({
-				listItems: [{ position: { start: { line: 0 } } }],
-				headings: [],
-			}),
-		} as never,
 		taskIndex,
 		taskFinder,
 		new TaskIdentityService(),
@@ -638,12 +604,6 @@ test("TaskIndexingService respects excludedPaths", async () => {
 		{
 			cachedRead: async () => "- [ ] Hidden task #task",
 			getMarkdownFiles: () => [],
-		} as never,
-		{
-			getFileCache: () => ({
-				listItems: [{ position: { start: { line: 0 } } }],
-				headings: [],
-			}),
 		} as never,
 		taskIndex,
 		taskFinder,
@@ -737,16 +697,6 @@ test("SyncPreviewService explains filtered reasons and todo downgrade reasons", 
 				"- [ ] Skip checkbox #ops",
 			].join("\n"),
 			getMarkdownFiles: () => [],
-		} as never,
-		{
-			getFileCache: () => ({
-				listItems: [
-					{ position: { start: { line: 0 } } },
-					{ position: { start: { line: 1 } } },
-					{ position: { start: { line: 2 } } },
-				],
-				headings: [],
-			}),
 		} as never,
 		taskIndex,
 		taskFinder,
