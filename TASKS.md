@@ -169,3 +169,31 @@ Goal: protect the Markdown → iCalendar conversion quality with systematic test
 - [x] Ensure `npm run validate` runs all test files.
 
 **Acceptance criteria:** Every parser feature has ≥2 normal + ≥1 edge-case test. Key ICS output fields have assertions. Regression detection is fast when parsing logic changes.
+
+
+---
+
+## Phase 5: SOTA Roadmap (Next Release Backlog)
+
+> Appended 2026-12-23 following post-M3 architectural & RFC 5545 evaluation (baseline ~85/100; target 95+ SOTA for single-direction Obsidian → ICS sync).
+
+### 5.1 RFC 5545 Depth & Parser Round-Trip Verification
+- [ ] Add `ical.js` as a `devDependency`-only strict parser test: generate ICS → parse back with `ical.js` → assert zero syntax errors and exact UTC/local instant parity across events, todos, alarms, and categories.
+- [ ] Track and emit incrementing `SEQUENCE` when a task's time, summary, recurrence, or cancellation changes while keeping `UID` stable (improves Apple Calendar / Outlook cache invalidation).
+- [ ] Upgrade `VTimezoneBuilder.ts` for long-horizon DST recurring events (emit recurring `RRULE` transitions instead of only discrete `referenceYear ± 1` blocks).
+- [ ] Expand `TaskFactory.ts` recurrence grammar to cover ordinal weekdays (e.g., `every 2nd Friday`), `last` day/weekday of month, and `UNTIL`/`COUNT` termination clauses.
+
+### 5.2 Cold-Start Performance (Large Vaults)
+- [ ] Add persistent `file.stat.mtime + size` incremental indexing cache in `TaskIndexingService.ts` so unchanged Markdown files are skipped on cold start in 5,000+ note vaults (with automatic full invalidation on rule/filter setting changes).
+
+### 5.3 Multi-Feed Publishing
+- [ ] Support optional multi-feed export (e.g., splitting Work vs Personal `sourceRules` into separate `.ics` files/destinations so calendar clients can color, toggle, and permission-isolate feeds independently).
+- [ ] Note: supersedes the earlier P1 note that a separate multi-calendar engine was unnecessary; keep the default single-feed experience unchanged for simple setups.
+
+### 5.4 Destination Security & Resilience
+- [ ] Add authenticated sync destination support (WebDAV / HTTP PUT with Basic or Bearer auth, or S3-compatible endpoint) for users who prefer not to rely on unauthenticated raw GitHub Gist URLs.
+- [ ] Add bounded HTTP `429` / transient error backoff-retry handling in `GistClient.ts` (respecting `Retry-After` headers).
+- [ ] Evaluate migrating PAT storage from plaintext `data.json` to Obsidian's native `SecretStorage` API once `minAppVersion` permits.
+
+### 5.5 Release Housekeeping
+- [ ] Cut `v2.3.0` release when ready: bump `package.json` / `package-lock.json`, run `version-bump.mjs` to sync `manifest.json` & `versions.json`, finalize `CHANGELOG.md`, run `npm run validate` + `npm run test:reviewbot`, tag, push, and publish GitHub Release.
