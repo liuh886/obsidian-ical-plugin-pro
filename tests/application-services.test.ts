@@ -852,3 +852,27 @@ test("DiagnosticsService builds redacted diagnostics bundle", () => {
 	assert.match(diagnostics, /"status": "partial"/);
 	assert.match(diagnostics, /"recommendedNextStep": "No destination issues detected\."/);
 });
+
+test("TaskFinder pathOverride overrides fileUri, sourceKey, and daily-note date inheritance", async () => {
+	const finder = new TaskFinder({
+		cachedRead: async () => "- [ ] Follow up with team",
+	} as never);
+
+	const tasks = await finder.findTasks(
+		{
+			path: "old/2026-01-01.md",
+			basename: "2026-01-01",
+			vault: { getName: () => "Demo Vault" },
+		} as never,
+		[{ position: { start: { line: 0 } } }],
+		null,
+		DEFAULT_SETTINGS,
+		"- [ ] Follow up with team",
+		"daily/2026-08-19.md",
+	);
+
+	assert.equal(tasks.length, 1);
+	assert.match(tasks[0].getLocation(), /file=daily%2F2026-08-19\.md/);
+	assert.equal(tasks[0].sourceKey.startsWith("daily/2026-08-19.md:0:"), true);
+	assert.equal(tasks[0].getDate("Due", "YYYYMMDD"), "20260819");
+});

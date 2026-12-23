@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DEFAULT_SETTINGS, type Settings } from "../src/Model/Settings";
 import { exportSettingsJson, parseGistUrlInput, parseSettingsImport } from "../src/Model/SettingsPortability";
+import {
+	INDEX_REBUILD_KEYS,
+	RESCHEDULE_SYNC_KEYS,
+	normalizeControlSettingValue,
+} from "../src/Model/SettingsControlRules";
 
 const SAMPLE_GIST_ID = "0123456789abcdef0123456789abcdef";
 const SAMPLE_COMMIT_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -155,4 +160,21 @@ void test("parseSettingsImport throws descriptive errors for invalid or unrelate
 		() => parseSettingsImport('{"hello": "world"}', current),
 		/No recognized iCal Pro settings found in the JSON\./,
 	);
+});
+
+void test("normalizeControlSettingValue normalizes string fields and keeps key sets accurate", () => {
+	assert.deepEqual(normalizeControlSettingValue("filename", "   "), { filename: "obsidian.ics" });
+	assert.deepEqual(normalizeControlSettingValue("filename", " work.ics "), { filename: "work.ics" });
+	assert.deepEqual(normalizeControlSettingValue("savePath", " \\Calendars//Work/ "), { savePath: "Calendars/Work" });
+	assert.deepEqual(normalizeControlSettingValue("savePath", "///"), { savePath: "/" });
+	assert.deepEqual(normalizeControlSettingValue("githubUsername", "  alice  "), { githubUsername: "alice" });
+	assert.deepEqual(normalizeControlSettingValue("globalTaskFilterTags", ""), { globalTaskFilterTags: "#task" });
+	assert.deepEqual(normalizeControlSettingValue("defaultEventDurationMinutes", 60), { defaultEventDurationMinutes: 60 });
+
+	assert.equal(INDEX_REBUILD_KEYS.has("isDayPlannerPluginFormatEnabled"), true);
+	assert.equal(INDEX_REBUILD_KEYS.has("ignoreCompletedTasks"), true);
+	assert.equal(INDEX_REBUILD_KEYS.has("githubUsername"), false);
+	assert.equal(RESCHEDULE_SYNC_KEYS.has("isPeriodicSaveEnabled"), true);
+	assert.equal(RESCHEDULE_SYNC_KEYS.has("periodicSaveInterval"), true);
+	assert.equal(RESCHEDULE_SYNC_KEYS.has("filename"), false);
 });

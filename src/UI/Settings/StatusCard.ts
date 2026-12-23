@@ -36,7 +36,7 @@ export function renderSetupChecklist(ctx: SectionContext, containerEl: HTMLEleme
 
 	const bar = card.createDiv({ cls: "ical-pro-progress-track" });
 	const fill = bar.createDiv({ cls: "ical-pro-progress-fill" });
-	fill.style.width = `${Math.round((doneCount / steps.length) * 100)}%`;
+	fill.setCssProps({ "--ical-progress": `${Math.round((doneCount / steps.length) * 100)}%` });
 
 	const rowGrid = card.createDiv({ cls: "ical-pro-checklist-grid" });
 	steps.forEach((step) => {

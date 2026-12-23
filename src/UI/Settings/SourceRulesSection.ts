@@ -4,14 +4,8 @@ import { Setting, setIcon } from "./SectionContext";
 import { FolderSuggest, CategorySuggest } from "../FolderSuggest";
 import type { TaskSourceRule } from "../../Model/Settings";
 
-export function renderTaskSourceSettings(ctx: SectionContext, containerEl: HTMLElement): void {
-	const { plugin, runAsync, addSection, rerender } = ctx;
-	const ruleCount = plugin.settings.sourceRules.length;
-	const badge = ruleCount === 1 ? "1 rule" : `${ruleCount} rules`;
-	const sectionEl = addSection(containerEl, "scope", "folder-search", "Scope and discovery", false, badge);
-
-	const body = sectionEl.createDiv({ cls: "ical-pro-section-body" });
-
+export function renderSourceRulesContent(ctx: SectionContext, body: HTMLElement): void {
+	const { plugin, runAsync, rerender } = ctx;
 	body.createEl("p", {
 		text: "Choose which folders to scan. Each rule can also attach a calendar category.",
 		cls: "setting-item-description ical-pro-lead",
@@ -47,8 +41,10 @@ export function renderTaskSourceSettings(ctx: SectionContext, containerEl: HTMLE
 				});
 			}),
 		);
+}
 
-	body.createDiv({ cls: "ical-pro-subsection-title", text: "Excluded paths" });
+export function renderExcludedPathsContent(ctx: SectionContext, body: HTMLElement): void {
+	const { plugin, runAsync, rerender } = ctx;
 	body.createEl("p", {
 		text: "Folders or files listed here are never indexed.",
 		cls: "setting-item-description ical-pro-lead",
@@ -80,6 +76,19 @@ export function renderTaskSourceSettings(ctx: SectionContext, containerEl: HTMLE
 				});
 			}),
 		);
+}
+
+export function renderTaskSourceSettings(ctx: SectionContext, containerEl: HTMLElement): void {
+	const { plugin, addSection } = ctx;
+	const ruleCount = plugin.settings.sourceRules.length;
+	const badge = ruleCount === 1 ? "1 rule" : `${ruleCount} rules`;
+	const sectionEl = addSection(containerEl, "scope", "folder-search", "Scope and discovery", false, badge);
+
+	const body = sectionEl.createDiv({ cls: "ical-pro-section-body" });
+	renderSourceRulesContent(ctx, body);
+
+	body.createDiv({ cls: "ical-pro-subsection-title", text: "Excluded paths" });
+	renderExcludedPathsContent(ctx, body);
 }
 
 function renderSourceRuleSetting(ctx: SectionContext, containerEl: HTMLElement, rule: TaskSourceRule, index: number): void {

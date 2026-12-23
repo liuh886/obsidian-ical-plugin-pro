@@ -106,8 +106,7 @@ export class TaskIndexingService {
 		const parsedContent = this.maskFencedBlocks(content);
 		const listItems = this.buildFallbackListItems(parsedContent);
 		const headings = this.buildFallbackHeadings(parsedContent);
-		const snapshotFile = { path, basename: path.split("/").pop()?.replace(/\.md$/i, ""), vault: file.vault } as TFile;
-		const tasks = await this.taskFinder.findTasks(snapshotFile, listItems, headings, settings, content);
+		const tasks = await this.taskFinder.findTasks(file, listItems, headings, settings, content, path);
 		const categories = this.getCategoriesForFile(path, sourceRule);
 		tasks.forEach((task) => task.setCategories([...new Set([...task.getCategories(), ...categories])]));
 		const filterReport = this.taskFilterPolicy.applyWithReport(tasks, settings);

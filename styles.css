@@ -119,6 +119,7 @@
 
 .ical-pro-progress-fill {
 	height: 100%;
+	width: var(--ical-progress, 0%);
 	border-radius: 999px;
 	background: var(--interactive-accent);
 	transition: width 0.2s ease;
@@ -768,4 +769,28 @@ button.mod-cta.ical-sync-fail {
 	justify-content: flex-end;
 	gap: 8px;
 	margin-top: 14px;
+}
+
+/* --- Declarative Settings Slots (Obsidian 1.13+) --- */
+.ical-pro-declarative-overview .setting-items {
+	border: none;
+	background: transparent;
+}
+
+.ical-pro-render-slot {
+	display: block;
+	padding: 0;
+	border-top: none;
+}
+
+.ical-pro-render-slot .ical-pro-overview {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 0;
+}
+
+.ical-pro-render-slot .ical-pro-source-rules,
+.ical-pro-render-slot .ical-pro-excluded-paths {
+	width: 100%;
 }

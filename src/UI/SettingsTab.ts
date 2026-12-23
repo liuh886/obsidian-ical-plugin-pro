@@ -1,5 +1,11 @@
-import { App, Notice, PluginSettingTab, Setting, setIcon } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting, setIcon, type SettingDefinitionItem } from "obsidian";
 import ObsidianIcalPlugin from "../ObsidianIcalPlugin";
+import { DEFAULT_SETTINGS, type Settings } from "../Model/Settings";
+import {
+	INDEX_REBUILD_KEYS,
+	RESCHEDULE_SYNC_KEYS,
+	normalizeControlSettingValue,
+} from "../Model/SettingsControlRules";
 import type { SectionContext } from "./Settings/SectionContext";
 import { refreshSetupChecklist, refreshStatusCard, renderSetupChecklist, renderStatusCard } from "./Settings/StatusCard";
 import { renderDestinationSettings } from "./Settings/DestinationSection";
@@ -8,10 +14,16 @@ import { renderDateSettings } from "./Settings/SchedulingSection";
 import { renderFilteringSettings } from "./Settings/FilteringSection";
 import { renderAdvancedSettings } from "./Settings/AdvancedSection";
 import { renderSupportSection } from "./Settings/SupportSection";
+import { buildSettingDefinitions } from "./Settings/DeclarativeSettings";
+
+function isSettingKey(key: string): key is keyof Settings {
+	return Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key);
+}
 
 export class SettingsTab extends PluginSettingTab {
 	private readonly pendingUpdates = new Map<string, number>();
 	private readonly collapsedSections = new Set<string>();
+	private declarativeOverviewEl: HTMLElement | null = null;
 
 	constructor(app: App, private readonly plugin: ObsidianIcalPlugin) {
 		super(app, plugin);
@@ -22,6 +34,59 @@ export class SettingsTab extends PluginSettingTab {
 			window.clearTimeout(timeoutId);
 		}
 		this.pendingUpdates.clear();
+		this.declarativeOverviewEl = null;
+	}
+
+	getSettingDefinitions(): SettingDefinitionItem<keyof Settings>[] {
+		const ctx = this.createSectionContext(
+			() => this.declarativeOverviewEl,
+			() => this.update(),
+		);
+
+		return buildSettingDefinitions({
+			ctx,
+			mountOverview: (slotEl) => {
+				const overviewEl = slotEl.createDiv({ cls: "ical-pro-overview" });
+				this.declarativeOverviewEl = overviewEl;
+				renderSetupChecklist(ctx, overviewEl);
+				renderStatusCard(ctx, overviewEl);
+				return () => {
+					if (this.declarativeOverviewEl === overviewEl) {
+						this.declarativeOverviewEl = null;
+					}
+				};
+			},
+			onGistUrlFilled: () => {
+				this.update();
+			},
+		});
+	}
+
+	getControlValue(key: string): unknown {
+		return isSettingKey(key) ? this.plugin.settings[key] : undefined;
+	}
+
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		if (!isSettingKey(key)) return;
+		const patch = normalizeControlSettingValue(key, value);
+		await this.plugin.updateSettings(patch, {
+			rebuildIndex: INDEX_REBUILD_KEYS.has(key),
+			rescheduleSync: RESCHEDULE_SYNC_KEYS.has(key),
+		});
+
+		const overviewEl = this.declarativeOverviewEl;
+		if (overviewEl) {
+			const ctx = this.createSectionContext(
+				() => this.declarativeOverviewEl,
+				() => this.update(),
+			);
+			refreshSetupChecklist(ctx, overviewEl);
+			refreshStatusCard(ctx, overviewEl);
+		}
+
+		if (typeof this.refreshDomState === "function") {
+			this.refreshDomState();
+		}
 	}
 
 	display(): void {
@@ -54,20 +119,10 @@ export class SettingsTab extends PluginSettingTab {
 		});
 
 		const overviewEl = containerEl.createDiv({ cls: "ical-pro-overview" });
-
-		const ctx: SectionContext = {
-			app: this.app,
-			plugin: this.plugin,
-			scheduleUpdate: (key, task, delay) => this.scheduleUpdate(key, task, delay),
-			runAsync: (task) => this.runAsync(task),
-			addSection: (el, key, icon, text, defaultCollapsed, badgeText) =>
-				this.addSection(el, key, icon, text, defaultCollapsed, badgeText),
-			refreshOverview: () => {
-				refreshSetupChecklist(ctx, overviewEl);
-				refreshStatusCard(ctx, overviewEl);
-			},
-			rerender: () => this.display(),
-		};
+		const ctx = this.createSectionContext(
+			() => overviewEl,
+			() => this.display(),
+		);
 
 		renderSetupChecklist(ctx, overviewEl);
 		renderStatusCard(ctx, overviewEl);
@@ -77,6 +132,28 @@ export class SettingsTab extends PluginSettingTab {
 		renderFilteringSettings(ctx, containerEl);
 		renderAdvancedSettings(ctx, containerEl);
 		renderSupportSection(ctx, containerEl);
+	}
+
+	private createSectionContext(
+		getOverviewEl: () => HTMLElement | null,
+		rerender: () => void,
+	): SectionContext {
+		const ctx: SectionContext = {
+			app: this.app,
+			plugin: this.plugin,
+			scheduleUpdate: (key, task, delay) => this.scheduleUpdate(key, task, delay),
+			runAsync: (task) => this.runAsync(task),
+			addSection: (el, key, icon, text, defaultCollapsed, badgeText) =>
+				this.addSection(el, key, icon, text, defaultCollapsed, badgeText),
+			refreshOverview: () => {
+				const target = getOverviewEl();
+				if (!target) return;
+				refreshSetupChecklist(ctx, target);
+				refreshStatusCard(ctx, target);
+			},
+			rerender,
+		};
+		return ctx;
 	}
 
 	private addSection(

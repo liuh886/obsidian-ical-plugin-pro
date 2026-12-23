@@ -20,11 +20,19 @@ export class TaskFinder {
 		this.vault = vault;
 	}
 
-	public async findTasks(file: TFile, listItemsCache: TaskLineReference[], headings: HeadingsHelper | null, settings: Settings, content?: string): Promise<Task[]> {
+	public async findTasks(
+		file: TFile,
+		listItemsCache: TaskLineReference[],
+		headings: HeadingsHelper | null,
+		settings: Settings,
+		content?: string,
+		pathOverride?: string,
+	): Promise<Task[]> {
+		const effectivePath = pathOverride ?? file.path;
 		const fileCachedContent = content ?? await this.vault.cachedRead(file);
 		const lines = fileCachedContent.split(/\r?\n/);
-		const fileUri = `obsidian://open?vault=${encodeURIComponent(file.vault.getName())}&file=${encodeURIComponent(file.path)}`;
-		const fileDate = this.getDateFromFileName(file);
+		const fileUri = `obsidian://open?vault=${encodeURIComponent(file.vault.getName())}&file=${encodeURIComponent(effectivePath)}`;
+		const fileDate = this.getDateFromPath(effectivePath, pathOverride ? undefined : file.basename);
 
 		const isTaskLine = (line: string) => /(\*|\+|-)\s*\[.?]\s*/.test(this.normalizeTaskLine(line));
 		const taskPositions = listItemsCache
@@ -42,7 +50,7 @@ export class TaskFinder {
 			const body = this.extractBody(lines, startLine, nextTaskLine);
 			const dateOverride = this.resolveDateOverride(normalizedTaskLine, startLine, headings, settings, fileDate);
 
-			const sourceKey = `${file.path}:${startLine}:${normalizedTaskLine.trim()}`;
+			const sourceKey = `${effectivePath}:${startLine}:${normalizedTaskLine.trim()}`;
 			const task = createTaskFromLine(normalizedTaskLine, fileUri, sourceKey, dateOverride, body, settings);
 			if (task) {
 				results.push(task);
@@ -103,11 +111,10 @@ export class TaskFinder {
 		return bodyLines.join("\n");
 	}
 
-	private getDateFromFileName(file: TFile): Date | null {
-		const fileWithBaseName = file as TFile & { basename?: string };
-		const fileName = fileWithBaseName.basename
-			? String(fileWithBaseName.basename)
-			: file.path.split("/").pop()?.replace(/\.md$/i, "") ?? "";
+	private getDateFromPath(path: string, basename?: string): Date | null {
+		const fileName = basename
+			? String(basename)
+			: path.split("/").pop()?.replace(/\.md$/i, "") ?? "";
 		return localCalendarDate(fileName);
 	}
 

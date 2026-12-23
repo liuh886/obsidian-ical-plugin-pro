@@ -936,7 +936,6 @@ var TaskIndexingService = class {
     return generation;
   }
   async readSnapshot(file, path, settings) {
-    var _a;
     const sourceRule = this.getSourceRuleForFile(path, settings);
     if (!sourceRule) {
       return null;
@@ -945,8 +944,7 @@ var TaskIndexingService = class {
     const parsedContent = this.maskFencedBlocks(content);
     const listItems = this.buildFallbackListItems(parsedContent);
     const headings = this.buildFallbackHeadings(parsedContent);
-    const snapshotFile = { path, basename: (_a = path.split("/").pop()) == null ? void 0 : _a.replace(/\.md$/i, ""), vault: file.vault };
-    const tasks = await this.taskFinder.findTasks(snapshotFile, listItems, headings, settings, content);
+    const tasks = await this.taskFinder.findTasks(file, listItems, headings, settings, content, path);
     const categories = this.getCategoriesForFile(path, sourceRule);
     tasks.forEach((task) => task.setCategories([.../* @__PURE__ */ new Set([...task.getCategories(), ...categories])]));
     const filterReport = this.taskFilterPolicy.applyWithReport(tasks, settings);
@@ -2116,11 +2114,12 @@ var TaskFinder = class {
     __publicField(this, "vault");
     this.vault = vault;
   }
-  async findTasks(file, listItemsCache, headings, settings, content) {
+  async findTasks(file, listItemsCache, headings, settings, content, pathOverride) {
+    const effectivePath = pathOverride != null ? pathOverride : file.path;
     const fileCachedContent = content != null ? content : await this.vault.cachedRead(file);
     const lines = fileCachedContent.split(/\r?\n/);
-    const fileUri = `obsidian://open?vault=${encodeURIComponent(file.vault.getName())}&file=${encodeURIComponent(file.path)}`;
-    const fileDate = this.getDateFromFileName(file);
+    const fileUri = `obsidian://open?vault=${encodeURIComponent(file.vault.getName())}&file=${encodeURIComponent(effectivePath)}`;
+    const fileDate = this.getDateFromPath(effectivePath, pathOverride ? void 0 : file.basename);
     const isTaskLine = (line) => /(\*|\+|-)\s*\[.?]\s*/.test(this.normalizeTaskLine(line));
     const taskPositions = listItemsCache.map((item) => item.position.start.line).filter((lineNo) => typeof lines[lineNo] === "string" && isTaskLine(lines[lineNo]));
     const results = [];
@@ -2131,7 +2130,7 @@ var TaskFinder = class {
       const nextTaskLine = i + 1 < taskPositions.length ? taskPositions[i + 1] : lines.length;
       const body = this.extractBody(lines, startLine, nextTaskLine);
       const dateOverride = this.resolveDateOverride(normalizedTaskLine, startLine, headings, settings, fileDate);
-      const sourceKey = `${file.path}:${startLine}:${normalizedTaskLine.trim()}`;
+      const sourceKey = `${effectivePath}:${startLine}:${normalizedTaskLine.trim()}`;
       const task = createTaskFromLine(normalizedTaskLine, fileUri, sourceKey, dateOverride, body, settings);
       if (task) {
         results.push(task);
@@ -2173,10 +2172,9 @@ var TaskFinder = class {
     }
     return bodyLines.join("\n");
   }
-  getDateFromFileName(file) {
+  getDateFromPath(path, basename) {
     var _a, _b;
-    const fileWithBaseName = file;
-    const fileName = fileWithBaseName.basename ? String(fileWithBaseName.basename) : (_b = (_a = file.path.split("/").pop()) == null ? void 0 : _a.replace(/\.md$/i, "")) != null ? _b : "";
+    const fileName = basename ? String(basename) : (_b = (_a = path.split("/").pop()) == null ? void 0 : _a.replace(/\.md$/i, "")) != null ? _b : "";
     return localCalendarDate(fileName);
   }
   normalizeTaskLine(line) {
@@ -2214,6 +2212,56 @@ var TaskIndex = class {
 // src/UI/SettingsTab.ts
 var import_obsidian9 = require("obsidian");
 
+// src/Model/SettingsControlRules.ts
+var INDEX_REBUILD_KEYS = /* @__PURE__ */ new Set([
+  "howToParseInternalLinks",
+  "ignoreOldTasks",
+  "oldTaskInDays",
+  "isDayPlannerPluginFormatEnabled",
+  "respectGlobalTaskFilter",
+  "globalTaskFilterTags",
+  "isIncludeCategoriesEnabled",
+  "includeCategories",
+  "isExcludeCategoriesEnabled",
+  "excludeCategories",
+  "isIncludeTasksWithTags",
+  "includeTasksWithTags",
+  "isExcludeTasksWithTags",
+  "excludeTasksWithTags",
+  "ignoreCompletedTasks"
+]);
+var RESCHEDULE_SYNC_KEYS = /* @__PURE__ */ new Set([
+  "isPeriodicSaveEnabled",
+  "periodicSaveInterval"
+]);
+function normalizeVaultFolderPath(raw) {
+  const cleaned = raw.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/+|\/+$/g, "");
+  return cleaned.length > 0 ? cleaned : "/";
+}
+function normalizeControlSettingValue(key, value) {
+  if (key === "filename") {
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    return { filename: trimmed || "obsidian.ics" };
+  }
+  if (key === "savePath") {
+    return { savePath: normalizeVaultFolderPath(typeof value === "string" ? value : "") };
+  }
+  if (key === "githubUsername") {
+    return { githubUsername: typeof value === "string" ? value.trim() : "" };
+  }
+  if (key === "githubGistId") {
+    return { githubGistId: typeof value === "string" ? value.trim() : "" };
+  }
+  if (key === "githubPersonalAccessToken") {
+    return { githubPersonalAccessToken: typeof value === "string" ? value.trim() : "" };
+  }
+  if (key === "globalTaskFilterTags") {
+    const text = typeof value === "string" ? value : "";
+    return { globalTaskFilterTags: text || "#task" };
+  }
+  return { [key]: value };
+}
+
 // src/UI/Settings/StatusCard.ts
 var import_obsidian3 = require("obsidian");
 function renderSetupChecklist(ctx, containerEl) {
@@ -2242,7 +2290,7 @@ function renderSetupChecklist(ctx, containerEl) {
   header.createSpan({ text: `${doneCount} of ${steps.length} complete`, cls: "ical-pro-checklist-progress" });
   const bar = card.createDiv({ cls: "ical-pro-progress-track" });
   const fill = bar.createDiv({ cls: "ical-pro-progress-fill" });
-  fill.style.width = `${Math.round(doneCount / steps.length * 100)}%`;
+  fill.setCssProps({ "--ical-progress": `${Math.round(doneCount / steps.length * 100)}%` });
   const rowGrid = card.createDiv({ cls: "ical-pro-checklist-grid" });
   steps.forEach((step) => {
     const row = rowGrid.createDiv({ cls: `ical-pro-checklist-item${step.done ? " is-done" : ""}` });
@@ -2421,15 +2469,17 @@ var import_obsidian6 = require("obsidian");
 // src/UI/Settings/SectionContext.ts
 var import_obsidian4 = require("obsidian");
 function createDescriptionWithLink(prefix, linkText, href) {
-  const fragment = activeDocument.createDocumentFragment();
-  fragment.append(prefix);
-  const link = activeDocument.createElement("a");
-  link.href = href;
-  link.textContent = linkText;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  fragment.append(link);
-  return fragment;
+  return createFragment((fragment) => {
+    fragment.append(prefix);
+    fragment.createEl("a", {
+      text: linkText,
+      href,
+      attr: {
+        target: "_blank",
+        rel: "noopener noreferrer"
+      }
+    });
+  });
 }
 
 // src/UI/FolderSuggest.ts
@@ -2748,12 +2798,8 @@ function renderDestinationSettings(ctx, containerEl) {
 
 // src/UI/Settings/SourceRulesSection.ts
 var import_obsidian7 = require("obsidian");
-function renderTaskSourceSettings(ctx, containerEl) {
-  const { plugin, runAsync, addSection, rerender } = ctx;
-  const ruleCount = plugin.settings.sourceRules.length;
-  const badge = ruleCount === 1 ? "1 rule" : `${ruleCount} rules`;
-  const sectionEl = addSection(containerEl, "scope", "folder-search", "Scope and discovery", false, badge);
-  const body = sectionEl.createDiv({ cls: "ical-pro-section-body" });
+function renderSourceRulesContent(ctx, body) {
+  const { plugin, runAsync, rerender } = ctx;
   body.createEl("p", {
     text: "Choose which folders to scan. Each rule can also attach a calendar category.",
     cls: "setting-item-description ical-pro-lead"
@@ -2780,7 +2826,9 @@ function renderTaskSourceSettings(ctx, containerEl) {
       });
     })
   );
-  body.createDiv({ cls: "ical-pro-subsection-title", text: "Excluded paths" });
+}
+function renderExcludedPathsContent(ctx, body) {
+  const { plugin, runAsync, rerender } = ctx;
   body.createEl("p", {
     text: "Folders or files listed here are never indexed.",
     cls: "setting-item-description ical-pro-lead"
@@ -2807,6 +2855,16 @@ function renderTaskSourceSettings(ctx, containerEl) {
       });
     })
   );
+}
+function renderTaskSourceSettings(ctx, containerEl) {
+  const { plugin, addSection } = ctx;
+  const ruleCount = plugin.settings.sourceRules.length;
+  const badge = ruleCount === 1 ? "1 rule" : `${ruleCount} rules`;
+  const sectionEl = addSection(containerEl, "scope", "folder-search", "Scope and discovery", false, badge);
+  const body = sectionEl.createDiv({ cls: "ical-pro-section-body" });
+  renderSourceRulesContent(ctx, body);
+  body.createDiv({ cls: "ical-pro-subsection-title", text: "Excluded paths" });
+  renderExcludedPathsContent(ctx, body);
 }
 function renderSourceRuleSetting(ctx, containerEl, rule, index) {
   const { plugin, runAsync, rerender } = ctx;
@@ -3224,6 +3282,47 @@ function isInternalLinkMode(value) {
 function isLinkPlacement(value) {
   return Object.prototype.hasOwnProperty.call(LINK_PLACEMENT, value);
 }
+function attachSettingsBackupButtons(ctx, setting) {
+  const { plugin, runAsync } = ctx;
+  setting.addButton(
+    (button) => button.setButtonText("Copy backup").onClick(() => {
+      runAsync(async () => {
+        try {
+          await navigator.clipboard.writeText(exportSettingsJson(plugin.settings));
+          new import_obsidian4.Notice("Settings backup copied (token excluded).");
+        } catch (e) {
+          new import_obsidian4.Notice("Copy failed. Please try downloading instead.");
+        }
+      });
+    })
+  ).addButton(
+    (button) => button.setButtonText("Download").onClick(() => {
+      const blob = new Blob([exportSettingsJson(plugin.settings)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = createEl("a", {
+        attr: {
+          href: url,
+          download: "ical-pro-settings.json"
+        }
+      });
+      link.click();
+      URL.revokeObjectURL(url);
+      new import_obsidian4.Notice("Settings backup downloaded (token excluded).");
+    })
+  ).addButton(
+    (button) => button.setButtonText("Import").onClick(() => {
+      new SettingsImportModal(ctx.app, plugin.settings, async (imported) => {
+        await plugin.replaceSettings(imported);
+        ctx.rerender();
+        if (imported.isSaveToGistEnabled && !imported.githubPersonalAccessToken) {
+          new import_obsidian4.Notice("Settings imported. Paste your GitHub personal access token to enable gist sync.");
+        } else {
+          new import_obsidian4.Notice("Settings imported successfully.");
+        }
+      }).open();
+    })
+  );
+}
 function renderAdvancedSettings(ctx, containerEl) {
   const { plugin, runAsync, addSection, refreshOverview } = ctx;
   const sectionEl = addSection(containerEl, "advanced", "sliders", "Advanced and diagnostics", true);
@@ -3307,41 +3406,8 @@ function renderAdvancedSettings(ctx, containerEl) {
       runAsync(() => plugin.updateSettings({ isDebug: value }));
     })
   );
-  new import_obsidian4.Setting(body).setName("Settings backup").setDesc("Normal plugin updates preserve settings; uninstalling removes plugin data. Exports exclude your personal access token.").addButton(
-    (button) => button.setButtonText("Copy backup").onClick(() => {
-      runAsync(async () => {
-        try {
-          await navigator.clipboard.writeText(exportSettingsJson(plugin.settings));
-          new import_obsidian4.Notice("Settings backup copied (token excluded).");
-        } catch (e) {
-          new import_obsidian4.Notice("Copy failed. Please try downloading instead.");
-        }
-      });
-    })
-  ).addButton(
-    (button) => button.setButtonText("Download").onClick(() => {
-      const blob = new Blob([exportSettingsJson(plugin.settings)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = activeDocument.createElement("a");
-      link.href = url;
-      link.download = "ical-pro-settings.json";
-      link.click();
-      URL.revokeObjectURL(url);
-      new import_obsidian4.Notice("Settings backup downloaded (token excluded).");
-    })
-  ).addButton(
-    (button) => button.setButtonText("Import").onClick(() => {
-      new SettingsImportModal(ctx.app, plugin.settings, async (imported) => {
-        await plugin.replaceSettings(imported);
-        ctx.rerender();
-        if (imported.isSaveToGistEnabled && !imported.githubPersonalAccessToken) {
-          new import_obsidian4.Notice("Settings imported. Paste your GitHub personal access token to enable gist sync.");
-        } else {
-          new import_obsidian4.Notice("Settings imported successfully.");
-        }
-      }).open();
-    })
-  );
+  const backupSetting = new import_obsidian4.Setting(body).setName("Settings backup").setDesc("Normal plugin updates preserve settings; uninstalling removes plugin data. Exports exclude your personal access token.");
+  attachSettingsBackupButtons(ctx, backupSetting);
   body.createEl("p", {
     text: "Use the sync overview card above for live previews, per-destination status, and a redacted diagnostics bundle.",
     cls: "setting-item-description ical-pro-hint"
@@ -3369,19 +3435,531 @@ function renderSupportSection(ctx, containerEl) {
   });
 }
 
+// src/UI/Settings/DeclarativeSettings.ts
+function buildSettingDefinitions(options) {
+  const { ctx, mountOverview, onGistUrlFilled } = options;
+  const { plugin, scheduleUpdate, runAsync, refreshOverview } = ctx;
+  return [
+    {
+      type: "group",
+      cls: "ical-pro-declarative-overview",
+      items: [
+        {
+          name: "Sync overview",
+          searchable: false,
+          render: (setting) => {
+            setting.settingEl.empty();
+            setting.settingEl.addClass("ical-pro-render-slot");
+            return mountOverview(setting.settingEl);
+          }
+        }
+      ]
+    },
+    {
+      type: "group",
+      heading: "Destinations",
+      items: [
+        {
+          name: "Calendar filename",
+          desc: "Shared filename used for both local export and hosted gist sync.",
+          control: {
+            type: "text",
+            key: "filename",
+            placeholder: "Calendar.ics"
+          }
+        },
+        {
+          name: "Local file",
+          desc: "Save the generated .ics file inside your Obsidian vault.",
+          control: {
+            type: "toggle",
+            key: "isSaveToFileEnabled"
+          }
+        },
+        {
+          name: "Vault folder",
+          desc: "Relative folder inside the vault where the .ics file is saved.",
+          visible: () => plugin.settings.isSaveToFileEnabled,
+          control: {
+            type: "folder",
+            key: "savePath",
+            placeholder: "/",
+            includeRoot: true
+          }
+        },
+        {
+          name: "Hosted gist",
+          desc: "Publish to a private GitHub gist for cross-device subscriptions.",
+          control: {
+            type: "toggle",
+            key: "isSaveToGistEnabled"
+          }
+        },
+        {
+          name: "GitHub username",
+          desc: "Used to construct the raw subscription link.",
+          visible: () => plugin.settings.isSaveToGistEnabled,
+          control: {
+            type: "text",
+            key: "githubUsername"
+          }
+        },
+        {
+          name: "Gist ID",
+          desc: createDescriptionWithLink(
+            "Identifier or full gist URL (auto-fills username and filename). ",
+            "Open gist",
+            "https://gist.github.com/"
+          ),
+          visible: () => plugin.settings.isSaveToGistEnabled,
+          render: (setting) => {
+            setting.addText((text) => {
+              text.setPlaceholder("Paste gist ID or full gist URL").setValue(plugin.settings.githubGistId).onChange((value) => {
+                scheduleUpdate("githubGistId", async () => {
+                  const parsed = parseGistUrlInput(value);
+                  if (parsed) {
+                    const patch = { githubGistId: parsed.gistId };
+                    text.setValue(parsed.gistId);
+                    if (parsed.username) patch.githubUsername = parsed.username;
+                    if (parsed.filename) patch.filename = parsed.filename;
+                    await plugin.updateSettings(patch);
+                    refreshOverview();
+                    onGistUrlFilled();
+                    new import_obsidian4.Notice("Filled gist details from URL.");
+                    return;
+                  }
+                  await plugin.updateSettings({ githubGistId: value.trim() });
+                  refreshOverview();
+                });
+              });
+            });
+          }
+        },
+        {
+          name: "Personal access token",
+          desc: createDescriptionWithLink(
+            "Stored locally in plaintext plugin data. Only the gist scope is needed. ",
+            "Create token",
+            "https://docs.github.com/en/github/authenticating-to-github/keeping-your-account-and-data-secure/creating-a-personal-access-token"
+          ),
+          visible: () => plugin.settings.isSaveToGistEnabled,
+          render: (setting) => {
+            setting.addText((text) => {
+              text.setPlaceholder("Paste access token").setValue(plugin.settings.githubPersonalAccessToken).onChange((value) => {
+                scheduleUpdate("githubPersonalAccessToken", async () => {
+                  await plugin.updateSettings({ githubPersonalAccessToken: value.trim() });
+                  refreshOverview();
+                });
+              }).inputEl.setAttribute("type", "password");
+            });
+          }
+        },
+        {
+          name: "Validate gist access",
+          desc: "Verify the token and gist identifier are reachable.",
+          visible: () => plugin.settings.isSaveToGistEnabled,
+          render: (setting) => {
+            setting.addButton((button) => {
+              button.setButtonText("Validate").onClick(() => {
+                runAsync(async () => {
+                  button.setDisabled(true);
+                  button.setButtonText("Checking access...");
+                  const result = await plugin.validateConnection();
+                  new import_obsidian4.Notice(result.message);
+                  button.setDisabled(false);
+                  button.setButtonText("Validate");
+                  refreshOverview();
+                });
+              });
+            });
+          }
+        }
+      ]
+    },
+    {
+      type: "group",
+      heading: "Scope and discovery",
+      items: [
+        {
+          name: "Source rules",
+          desc: "Folders to scan and optional calendar categories.",
+          render: (setting) => {
+            setting.settingEl.empty();
+            setting.settingEl.addClass("ical-pro-render-slot");
+            renderSourceRulesContent(ctx, setting.settingEl);
+          }
+        },
+        {
+          name: "Excluded paths",
+          desc: "Folders or files ignored during indexing.",
+          render: (setting) => {
+            setting.settingEl.empty();
+            setting.settingEl.addClass("ical-pro-render-slot");
+            renderExcludedPathsContent(ctx, setting.settingEl);
+          }
+        }
+      ]
+    },
+    {
+      type: "group",
+      heading: "Scheduling and alarms",
+      items: [
+        {
+          name: "Time-block logic (day planner)",
+          desc: "Treat daily note headings as dates and task times as event start times.",
+          control: {
+            type: "toggle",
+            key: "isDayPlannerPluginFormatEnabled"
+          }
+        },
+        {
+          name: "Sync strategy",
+          desc: "Choose whether tasks become events, to-dos, or both.",
+          control: {
+            type: "dropdown",
+            key: "includeEventsOrTodos",
+            options: INCLUDE_EVENTS_OR_TODOS
+          }
+        },
+        {
+          name: "Show dated tasks as all-day events",
+          desc: "Export date-only tasks as all-day events instead of to-dos. Helpful when subscribing from calendars that hide to-do items.",
+          control: {
+            type: "toggle",
+            key: "datedTasksAsAllDayEvents"
+          }
+        },
+        {
+          name: "Multiple date handling",
+          desc: "How to handle tasks that contain multiple start, scheduled, or due dates.",
+          control: {
+            type: "dropdown",
+            key: "howToProcessMultipleDates",
+            options: HOW_TO_PROCESS_MULTIPLE_DATES
+          }
+        },
+        {
+          name: "Default event duration",
+          desc: "Length used for timed events without an explicit end time.",
+          control: {
+            type: "slider",
+            key: "defaultEventDurationMinutes",
+            min: 5,
+            max: 240,
+            step: 5,
+            displayFormat: (value) => `${value} min`
+          }
+        },
+        {
+          name: "Enable native notifications",
+          desc: "Include display reminders in your calendar app using the default offset below.",
+          control: {
+            type: "toggle",
+            key: "enableAlarms"
+          }
+        },
+        {
+          name: "Default alarm offset",
+          desc: "Minutes before a task or event to trigger the reminder.",
+          visible: () => plugin.settings.enableAlarms,
+          control: {
+            type: "slider",
+            key: "defaultAlarmOffset",
+            min: 5,
+            max: 180,
+            step: 5,
+            displayFormat: (value) => `${value} min`
+          }
+        }
+      ]
+    },
+    {
+      type: "group",
+      heading: "Content and filters",
+      items: [
+        {
+          name: "Respect tasks global filter",
+          desc: "Only treat checkboxes as tasks if they contain one of these tags. Matches the Obsidian tasks plugin global filter.",
+          control: {
+            type: "toggle",
+            key: "respectGlobalTaskFilter"
+          }
+        },
+        {
+          name: "Global filter tags",
+          desc: "Required tags when the global filter is enabled.",
+          visible: () => plugin.settings.respectGlobalTaskFilter,
+          control: {
+            type: "text",
+            key: "globalTaskFilterTags",
+            placeholder: "Example: #task"
+          }
+        },
+        {
+          name: "Category inclusion filter",
+          desc: "Only export tasks in these categories.",
+          control: {
+            type: "toggle",
+            key: "isIncludeCategoriesEnabled"
+          }
+        },
+        {
+          name: "Included categories",
+          desc: "Separate multiple values with spaces (e.g. Work travel/asia).",
+          visible: () => plugin.settings.isIncludeCategoriesEnabled,
+          control: {
+            type: "text",
+            key: "includeCategories",
+            placeholder: "Work travel/asia"
+          }
+        },
+        {
+          name: "Category exclusion filter",
+          desc: "Hide tasks whose derived categories match these values.",
+          control: {
+            type: "toggle",
+            key: "isExcludeCategoriesEnabled"
+          }
+        },
+        {
+          name: "Excluded categories",
+          desc: "Separate multiple values with spaces (e.g. Personal archive).",
+          visible: () => plugin.settings.isExcludeCategoriesEnabled,
+          control: {
+            type: "text",
+            key: "excludeCategories",
+            placeholder: "Personal archive"
+          }
+        },
+        {
+          name: "Tag inclusion filter",
+          desc: "Only sync tasks with one of these tags.",
+          control: {
+            type: "toggle",
+            key: "isIncludeTasksWithTags"
+          }
+        },
+        {
+          name: "Included tags",
+          desc: "Use # prefixes separated by spaces, such as #work #sync.",
+          visible: () => plugin.settings.isIncludeTasksWithTags,
+          control: {
+            type: "text",
+            key: "includeTasksWithTags",
+            placeholder: "Example: #work #sync"
+          }
+        },
+        {
+          name: "Tag exclusion filter",
+          desc: "Skip tasks with any of these tags.",
+          control: {
+            type: "toggle",
+            key: "isExcludeTasksWithTags"
+          }
+        },
+        {
+          name: "Excluded tags",
+          desc: "Use # prefixes separated by spaces, such as #private #draft.",
+          visible: () => plugin.settings.isExcludeTasksWithTags,
+          control: {
+            type: "text",
+            key: "excludeTasksWithTags",
+            placeholder: "Example: #private"
+          }
+        },
+        {
+          name: "Ignore completed",
+          desc: "Do not sync tasks that are already marked as done.",
+          control: {
+            type: "toggle",
+            key: "ignoreCompletedTasks"
+          }
+        }
+      ]
+    },
+    {
+      type: "group",
+      heading: "Advanced and diagnostics",
+      items: [
+        {
+          name: "Summary formatting",
+          desc: "How [[wikilinks]] in task text appear in the calendar summary. Keep: use explicit display name if set. Prefer: always use note title. Remove: strip links, keep text only.",
+          control: {
+            type: "dropdown",
+            key: "howToParseInternalLinks",
+            options: HOW_TO_PARSE_INTERNAL_LINKS
+          }
+        },
+        {
+          name: "Obsidian link placement",
+          desc: "Where to place the app callback link in calendar entries.",
+          control: {
+            type: "dropdown",
+            key: "linkPlacement",
+            options: LINK_PLACEMENT
+          }
+        },
+        {
+          name: "Auto-sync",
+          desc: "Automatically regenerate and sync the calendar on a schedule.",
+          control: {
+            type: "toggle",
+            key: "isPeriodicSaveEnabled"
+          }
+        },
+        {
+          name: "Auto-sync interval",
+          desc: "Frequency at which the calendar is regenerated and synced automatically.",
+          visible: () => plugin.settings.isPeriodicSaveEnabled,
+          control: {
+            type: "slider",
+            key: "periodicSaveInterval",
+            min: 5,
+            max: 120,
+            step: 5,
+            displayFormat: (value) => `${value} min`
+          }
+        },
+        {
+          name: "Dateless tasks as todos",
+          desc: "In todo-only mode, export only dateless tasks as to-do items. Turn off to include dated tasks too. Ignored in events-and-todos mode.",
+          control: {
+            type: "toggle",
+            key: "isOnlyTasksWithoutDatesAreTodos"
+          }
+        },
+        {
+          name: "Ignore old tasks",
+          desc: "Skip tasks whose dates are older than the threshold below.",
+          control: {
+            type: "toggle",
+            key: "ignoreOldTasks"
+          }
+        },
+        {
+          name: "Old task threshold",
+          desc: "Skip tasks older than this many days.",
+          visible: () => plugin.settings.ignoreOldTasks,
+          control: {
+            type: "slider",
+            key: "oldTaskInDays",
+            min: 7,
+            max: 730,
+            step: 1,
+            displayFormat: (value) => `${value} days`
+          }
+        },
+        {
+          name: "Debug mode",
+          desc: "Enable verbose logging in the developer console.",
+          control: {
+            type: "toggle",
+            key: "isDebug"
+          }
+        },
+        {
+          name: "Settings backup",
+          desc: "Normal plugin updates preserve settings; uninstalling removes plugin data. Exports exclude your personal access token.",
+          render: (setting) => {
+            attachSettingsBackupButtons(ctx, setting);
+          }
+        }
+      ]
+    },
+    {
+      type: "group",
+      heading: "Support the project",
+      items: [
+        {
+          name: "Support development",
+          searchable: false,
+          render: (setting) => {
+            setting.settingEl.empty();
+            setting.settingEl.addClass("ical-pro-render-slot");
+            const supportDiv = setting.settingEl.createDiv({ cls: "ical-pro-support" });
+            supportDiv.createEl("p", {
+              text: "If this plugin helps you stay organized, consider supporting its development.",
+              cls: "setting-item-description"
+            });
+            const kofiLink = supportDiv.createEl("a", { href: "https://ko-fi.com/F1F7WYJ6B" });
+            kofiLink.createEl("img", {
+              attr: {
+                src: "https://ko-fi.com/img/githubbutton_sm.svg",
+                alt: "ko-fi"
+              },
+              cls: "ical-pro-kofi-img"
+            });
+          }
+        }
+      ]
+    }
+  ];
+}
+
 // src/UI/SettingsTab.ts
+function isSettingKey(key) {
+  return Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key);
+}
 var SettingsTab = class extends import_obsidian9.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     __publicField(this, "plugin", plugin);
     __publicField(this, "pendingUpdates", /* @__PURE__ */ new Map());
     __publicField(this, "collapsedSections", /* @__PURE__ */ new Set());
+    __publicField(this, "declarativeOverviewEl", null);
   }
   hide() {
     for (const timeoutId of this.pendingUpdates.values()) {
       window.clearTimeout(timeoutId);
     }
     this.pendingUpdates.clear();
+    this.declarativeOverviewEl = null;
+  }
+  getSettingDefinitions() {
+    const ctx = this.createSectionContext(
+      () => this.declarativeOverviewEl,
+      () => this.update()
+    );
+    return buildSettingDefinitions({
+      ctx,
+      mountOverview: (slotEl) => {
+        const overviewEl = slotEl.createDiv({ cls: "ical-pro-overview" });
+        this.declarativeOverviewEl = overviewEl;
+        renderSetupChecklist(ctx, overviewEl);
+        renderStatusCard(ctx, overviewEl);
+        return () => {
+          if (this.declarativeOverviewEl === overviewEl) {
+            this.declarativeOverviewEl = null;
+          }
+        };
+      },
+      onGistUrlFilled: () => {
+        this.update();
+      }
+    });
+  }
+  getControlValue(key) {
+    return isSettingKey(key) ? this.plugin.settings[key] : void 0;
+  }
+  async setControlValue(key, value) {
+    if (!isSettingKey(key)) return;
+    const patch = normalizeControlSettingValue(key, value);
+    await this.plugin.updateSettings(patch, {
+      rebuildIndex: INDEX_REBUILD_KEYS.has(key),
+      rescheduleSync: RESCHEDULE_SYNC_KEYS.has(key)
+    });
+    const overviewEl = this.declarativeOverviewEl;
+    if (overviewEl) {
+      const ctx = this.createSectionContext(
+        () => this.declarativeOverviewEl,
+        () => this.update()
+      );
+      refreshSetupChecklist(ctx, overviewEl);
+      refreshStatusCard(ctx, overviewEl);
+    }
+    if (typeof this.refreshDomState === "function") {
+      this.refreshDomState();
+    }
   }
   display() {
     const { containerEl } = this;
@@ -3410,18 +3988,10 @@ var SettingsTab = class extends import_obsidian9.PluginSettingTab {
       cls: "ical-pro-repo-link"
     });
     const overviewEl = containerEl.createDiv({ cls: "ical-pro-overview" });
-    const ctx = {
-      app: this.app,
-      plugin: this.plugin,
-      scheduleUpdate: (key, task, delay) => this.scheduleUpdate(key, task, delay),
-      runAsync: (task) => this.runAsync(task),
-      addSection: (el, key, icon, text, defaultCollapsed, badgeText) => this.addSection(el, key, icon, text, defaultCollapsed, badgeText),
-      refreshOverview: () => {
-        refreshSetupChecklist(ctx, overviewEl);
-        refreshStatusCard(ctx, overviewEl);
-      },
-      rerender: () => this.display()
-    };
+    const ctx = this.createSectionContext(
+      () => overviewEl,
+      () => this.display()
+    );
     renderSetupChecklist(ctx, overviewEl);
     renderStatusCard(ctx, overviewEl);
     renderDestinationSettings(ctx, containerEl);
@@ -3430,6 +4000,23 @@ var SettingsTab = class extends import_obsidian9.PluginSettingTab {
     renderFilteringSettings(ctx, containerEl);
     renderAdvancedSettings(ctx, containerEl);
     renderSupportSection(ctx, containerEl);
+  }
+  createSectionContext(getOverviewEl, rerender) {
+    const ctx = {
+      app: this.app,
+      plugin: this.plugin,
+      scheduleUpdate: (key, task, delay) => this.scheduleUpdate(key, task, delay),
+      runAsync: (task) => this.runAsync(task),
+      addSection: (el, key, icon, text, defaultCollapsed, badgeText) => this.addSection(el, key, icon, text, defaultCollapsed, badgeText),
+      refreshOverview: () => {
+        const target = getOverviewEl();
+        if (!target) return;
+        refreshSetupChecklist(ctx, target);
+        refreshStatusCard(ctx, target);
+      },
+      rerender
+    };
+    return ctx;
   }
   addSection(el, key, icon, text, defaultCollapsed = false, badgeText) {
     const isCollapsed = this.collapsedSections.has(key) || defaultCollapsed && !this.collapsedSections.has(`_${key}`);

@@ -19,17 +19,17 @@ export interface SectionContext {
 }
 
 export function createDescriptionWithLink(prefix: string, linkText: string, href: string): DocumentFragment {
-	const fragment = activeDocument.createDocumentFragment();
-	fragment.append(prefix);
-
-	const link = activeDocument.createElement("a");
-	link.href = href;
-	link.textContent = linkText;
-	link.target = "_blank";
-	link.rel = "noopener noreferrer";
-	fragment.append(link);
-
-	return fragment;
+	return createFragment((fragment) => {
+		fragment.append(prefix);
+		fragment.createEl("a", {
+			text: linkText,
+			href,
+			attr: {
+				target: "_blank",
+				rel: "noopener noreferrer",
+			},
+		});
+	});
 }
 
 export { Setting, setIcon, Notice };

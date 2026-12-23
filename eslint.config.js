@@ -20,6 +20,8 @@ export default [
         ...globals.browser,
         ...globals.node,
         activeDocument: "readonly",
+        createEl: "readonly",
+        createFragment: "readonly",
       },
     },
     plugins: {
